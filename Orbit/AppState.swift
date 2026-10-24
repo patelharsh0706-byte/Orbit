@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// The six radial segments, in clockwise order starting at the top.
+/// The radial segments, in clockwise order starting at the top.
 enum Segment: Int, CaseIterable, Identifiable {
-    case volume, brightness, apps, media, windows, settings
+    case volume, brightness, apps, media, windows, tile, settings
 
     var id: Int { rawValue }
 
@@ -13,6 +13,7 @@ enum Segment: Int, CaseIterable, Identifiable {
         case .apps: "Apps"
         case .media: "Media"
         case .windows: "Windows"
+        case .tile: "Window Tile"
         case .settings: "Settings"
         }
     }
@@ -24,13 +25,17 @@ enum Segment: Int, CaseIterable, Identifiable {
         case .apps: "square.grid.2x2.fill"
         case .media: "playpause.fill"
         case .windows: "macwindow"
+        case .tile: "rectangle.split.3x1"
         case .settings: "gearshape.fill"
         }
     }
 
+    /// Degrees each segment spans.
+    static let sweep = 360 / Double(allCases.count)
+
     /// Angle of the slot's centre, in degrees, clockwise from 3 o'clock
     /// (SwiftUI's y-down convention). Slot 0 sits at 12 o'clock.
-    static func centerAngle(ofSlot slot: Int) -> Double { -90 + Double(slot) * 60 }
+    static func centerAngle(ofSlot slot: Int) -> Double { -90 + Double(slot) * sweep }
 
     var centerAngle: Double { Self.centerAngle(ofSlot: rawValue) }
 }
@@ -47,9 +52,16 @@ struct MenuOption: Identifiable, Equatable {
     var thumbnail: NSImage? = nil
     /// Set for window layouts: drawn as a small screen picture.
     var layout: WindowLayout? = nil
+    /// Set for tile layouts: drawn as the screen split into its slots.
+    var tile: TileLayout? = nil
+    /// Set for the Window Tile pills that do something other than pick a layout or window.
+    var tileAction: TileAction? = nil
+    /// Shown faded and does nothing (e.g. more columns than the screen fits).
+    var isDisabled = false
 
     init(id: String, title: String, symbol: String, appURL: URL? = nil, subtitle: String? = nil,
-         thumbnail: NSImage? = nil, layout: WindowLayout? = nil) {
+         thumbnail: NSImage? = nil, layout: WindowLayout? = nil, tile: TileLayout? = nil,
+         tileAction: TileAction? = nil, isDisabled: Bool = false) {
         self.id = id
         self.title = title
         self.symbol = symbol
@@ -57,6 +69,9 @@ struct MenuOption: Identifiable, Equatable {
         self.subtitle = subtitle
         self.thumbnail = thumbnail
         self.layout = layout
+        self.tile = tile
+        self.tileAction = tileAction
+        self.isDisabled = isDisabled
     }
 
     init(window: OpenWindow) {
@@ -73,6 +88,24 @@ struct MenuOption: Identifiable, Equatable {
         MenuOption(id: "next", title: "Next Track", symbol: "forward.fill"),
         MenuOption(id: "previous", title: "Previous Track", symbol: "backward.fill"),
     ]
+}
+
+enum TileAction: Equatable {
+    /// Put the tiled windows back where they were before tiling.
+    case untile
+    /// Hide / restore the apps that aren't tiled.
+    case cleanSpace
+    /// Tile with the slots as they are now.
+    case tileNow
+}
+
+/// Where the Window Tile fan is.
+enum TileStep: Equatable {
+    /// Choosing a layout.
+    case layouts
+    /// Choosing which window goes in each slot. `windows` fills the slots in order; the first
+    /// `picked` were chosen by hand, the rest are the frontmost windows not yet chosen.
+    case slots(TileLayout, windows: [OpenWindow], picked: Int)
 }
 
 enum MenuMode: Equatable {
@@ -107,6 +140,10 @@ final class AppState: ObservableObject {
     @Published var cancelArmed = false
     /// Letters typed to filter the Settings fan.
     @Published var query = ""
+    /// Window Tile step; nil outside the Window Tile fan.
+    @Published var tileStep: TileStep?
+    /// Columns that fit the current screen, shown while choosing a tile layout.
+    @Published var tileFitColumns = 0
 
     var currentOption: MenuOption? {
         options.indices.contains(optionIndex) ? options[optionIndex] : nil
@@ -132,5 +169,6 @@ final class AppState: ObservableObject {
         pickedWindow = nil
         cancelArmed = false
         query = ""
+        tileStep = nil
     }
 }

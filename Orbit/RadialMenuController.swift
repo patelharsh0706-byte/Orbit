@@ -32,6 +32,17 @@ final class RadialMenuController {
     /// Windows step 1 list, kept so "back" from the layout step can restore it.
     private var openWindows: [OpenWindow] = []
 
+    // Window Tile: the screen the pointer opened Orbit on, its windows front to back,
+    // the slot order picked by hand, the last tiled windows, and the apps Clean Space hid.
+    private var pointerScreen: NSScreen?
+    private var tileWindows: [OpenWindow] = []
+    private var tilePicks: [OpenWindow] = []
+    private var lastTiledIDs: [CGWindowID] = []
+    /// Where each tiled window was before Orbit first tiled it (top-left global coordinates),
+    /// for Untile. Kept only while Orbit runs.
+    private var untileFrames: [CGWindowID: CGRect] = [:]
+    private var cleanSpaceHidden: [pid_t] = []
+
     private lazy var panel: OrbitPanel = {
         let frame = NSRect(x: 0, y: 0, width: RadialMenuView.panelWidth, height: RadialMenuView.panelHeight)
         let panel = OrbitPanel(contentRect: frame)
@@ -113,6 +124,7 @@ final class RadialMenuController {
         let mouse = NSEvent.mouseLocation
         let screen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main
         let visible = screen?.visibleFrame ?? .zero
+        pointerScreen = screen
         // Keep the ring itself on screen; the transparent panel around it may overhang.
         let ring = RadialMenuView.ringExtent
         center = CGPoint(
@@ -230,13 +242,13 @@ final class RadialMenuController {
         }
     }
 
-    /// Ring slot (0...5) under a screen point, by angle from the ring centre; nil inside the dead zone.
+    /// Ring slot under a screen point, by angle from the ring centre; nil inside the dead zone.
     private func slot(at point: CGPoint) -> Int? {
         let dx = point.x - center.x
         let dy = center.y - point.y // flip to SwiftUI's y-down so angles match RadialMenuView
         guard hypot(dx, dy) > deadZone else { return nil }
         let degrees = atan2(dy, dx) * 180 / .pi
-        let index = Int(((degrees + 90) / 60).rounded())
+        let index = Int(((degrees + 90) / Segment.sweep).rounded())
         let count = AppState.slotCount
         return (index % count + count) % count
     }
@@ -415,10 +427,13 @@ final class RadialMenuController {
     private func back() {
         if state.mode == .browsing {
             dismiss()
+        } else if case .slots = state.tileStep {
+            showTileLayouts()
         } else if state.pickedWindow != nil {
             showWindowList(selecting: state.pickedWindow?.id)
         } else {
             state.query = ""
+            state.tileStep = nil
             state.mode = .browsing
         }
     }
@@ -426,6 +441,7 @@ final class RadialMenuController {
     // MARK: - Actions
 
     private func activate(_ segment: Segment) {
+        state.tileStep = nil
         switch segment {
         case .volume:
             guard let volume = service.outputVolume() else {
@@ -451,6 +467,8 @@ final class RadialMenuController {
             state.mode = .picking(.media)
         case .windows:
             openWindowList()
+        case .tile:
+            openTile()
         case .settings:
             state.query = ""
             state.options = settingsPanes.options(matching: "")
@@ -534,7 +552,19 @@ final class RadialMenuController {
 
     private func runCurrentOption() {
         guard case .picking(let segment) = state.mode, let option = state.currentOption else { return }
-        if segment == .windows {
+        if segment == .tile {
+            guard !option.isDisabled else { return }
+            if let action = option.tileAction {
+                runTileAction(action)
+            } else if let layout = option.tile {
+                tilePicks = []
+                state.optionIndex = 0
+                showSlots(layout)
+            } else if case .slots(let layout, _, _) = state.tileStep,
+                      let window = tileWindows.first(where: { String($0.id) == option.id }) {
+                pickSlot(window, layout: layout)
+            }
+        } else if segment == .windows {
             if let window = state.pickedWindow, let layout = option.layout {
                 Task { finish(with: await windowService.apply(layout, to: window)) }
             } else if let window = openWindows.first(where: { String($0.id) == option.id }) {
@@ -549,6 +579,156 @@ final class RadialMenuController {
             }
         } else {
             finish(with: service.performSimulated(option))
+        }
+    }
+
+    // MARK: - Window Tile
+
+    /// Lists this screen's windows (thumbnails follow), then shows the tile layouts.
+    private func openTile() {
+        guard windowService.hasScreenRecordingAccess else {
+            windowService.requestScreenRecordingAccess()
+            finish(with: "Allow Orbit in Privacy & Security › Screen Recording, then reopen Orbit")
+            return
+        }
+        pendingSteps = 0
+        pendingCommit = false
+        state.pickedWindow = nil
+        state.tileStep = nil
+        state.fanUsesThumbnails = false
+        state.options = []
+        state.optionIndex = 0
+        state.mode = .picking(.tile)
+
+        Task {
+            guard let (windows, sources) = try? await windowService.openWindows() else {
+                finish(with: "Couldn't list windows")
+                return
+            }
+            guard state.isPresented, state.mode == .picking(.tile) else { return }
+            openWindows = windows
+            if windows.isEmpty { finish(with: "No open windows"); return }
+            showTileLayouts()
+            if pendingSteps != 0 { state.moveOption(by: pendingSteps); pendingSteps = 0 }
+            if pendingCommit { pendingCommit = false; commitHoldChoice(); return }
+
+            let thumbnails = await windowService.thumbnails(for: sources)
+            for index in openWindows.indices { openWindows[index].thumbnail = thumbnails[openWindows[index].id] }
+            for index in tileWindows.indices { tileWindows[index].thumbnail = thumbnails[tileWindows[index].id] }
+            if state.mode == .picking(.tile), case .slots(let layout, _, _) = state.tileStep { showSlots(layout) }
+        }
+    }
+
+    private func runTileAction(_ action: TileAction) {
+        switch action {
+        case .untile:
+            let frames = untileFrames
+            untileFrames = [:]
+            finish(with: windowService.restore(frames, current: openWindows))
+        case .tileNow:
+            guard case .slots(let layout, let windows, _) = state.tileStep else { return }
+            tile(windows, as: layout)
+        case .cleanSpace:
+            toggleCleanSpace()
+        }
+    }
+
+    /// Tile step 1: the layouts, with the ones this screen is too narrow for faded.
+    private func showTileLayouts() {
+        let onScreen = openWindows.filter { WindowService.screen(containing: $0.frame)?.frame == pointerScreen?.frame }
+        tileWindows = onScreen.isEmpty ? openWindows : onScreen
+        let fit = windowService.maxColumns(on: pointerScreen)
+        state.tileFitColumns = fit
+        state.tileStep = .layouts
+        state.pickedWindow = nil
+        state.fanUsesThumbnails = false
+
+        var options: [MenuOption] = []
+        let restorable = untileFrames.count
+        if restorable > 0 {
+            options.append(MenuOption(id: "tile.untile", title: "Untile", symbol: "arrow.uturn.backward",
+                                      subtitle: "\(restorable) window\(restorable == 1 ? "" : "s")", tileAction: .untile))
+        }
+        for layout in [TileLayout.columns(2), .columns(3), .columns(4), .grid2x2] {
+            let fits = switch layout {
+            case .columns(let count): count <= fit
+            case .grid2x2: fit >= 2
+            }
+            options.append(MenuOption(id: "tile.\(layout.title)", title: layout.title, symbol: "rectangle.split.3x1",
+                                      subtitle: fits ? nil : "Too narrow", tile: layout, isDisabled: !fits))
+        }
+        let cleaning = !cleanSpaceHidden.isEmpty
+        options.append(MenuOption(id: "tile.clean", title: cleaning ? "Clean Space: On" : "Clean Space",
+                                  symbol: "sparkles", subtitle: cleaning ? "Show the rest" : "Hide the rest",
+                                  tileAction: .cleanSpace))
+        state.options = options
+        state.optionIndex = 0
+    }
+
+    /// Hand-picked windows first, then the frontmost others, one per slot.
+    private func slotOrder(_ layout: TileLayout, picks: [OpenWindow]) -> [OpenWindow] {
+        let rest = tileWindows.filter { window in !picks.contains { $0.id == window.id } }
+        return Array((picks + rest).prefix(layout.slotCount))
+    }
+
+    /// Tile step 2: "Tile now", then this screen's windows to pick slot by slot.
+    private func showSlots(_ layout: TileLayout) {
+        let windows = slotOrder(layout, picks: tilePicks)
+        state.tileStep = .slots(layout, windows: windows, picked: tilePicks.count)
+        state.fanUsesThumbnails = true
+        let index = state.optionIndex
+        state.options = [MenuOption(id: "tile.now", title: "Tile now", symbol: "return",
+                                    subtitle: "\(windows.count) window\(windows.count == 1 ? "" : "s")",
+                                    tile: layout, tileAction: .tileNow)]
+            + tileWindows.map { window in
+                var option = MenuOption(window: window)
+                if let slot = tilePicks.firstIndex(where: { $0.id == window.id }) {
+                    option.subtitle = "Slot \(slot + 1) · \(window.appName)"
+                }
+                return option
+            }
+        state.optionIndex = min(index, state.options.count - 1)
+    }
+
+    /// Puts a window in the next slot (or takes it back out); tiles once every slot is filled.
+    private func pickSlot(_ window: OpenWindow, layout: TileLayout) {
+        if let existing = tilePicks.firstIndex(where: { $0.id == window.id }) {
+            tilePicks.remove(at: existing)
+        } else {
+            tilePicks.append(window)
+        }
+        if tilePicks.count >= min(layout.slotCount, tileWindows.count) {
+            tile(slotOrder(layout, picks: tilePicks), as: layout)
+        } else {
+            showSlots(layout)
+        }
+    }
+
+    private func tile(_ windows: [OpenWindow], as layout: TileLayout) {
+        guard let screen = pointerScreen, !windows.isEmpty else {
+            finish(with: "No windows to tile")
+            return
+        }
+        lastTiledIDs = windows.map(\.id)
+        // Keep the frame from before the first tiling, so Untile undoes repeated tiling too.
+        for window in windows where untileFrames[window.id] == nil { untileFrames[window.id] = window.frame }
+        Task { finish(with: await windowService.tile(windows, as: layout, on: screen)) }
+    }
+
+    /// Hides every app without a tiled window (or, before any tiling, every app but the front one);
+    /// the second time shows exactly those apps again.
+    private func toggleCleanSpace() {
+        if cleanSpaceHidden.isEmpty {
+            let tiled = lastTiledIDs.compactMap { id in openWindows.first { $0.id == id }?.pid }
+            let keep = Set(tiled.isEmpty ? openWindows.prefix(1).map(\.pid) : tiled)
+            cleanSpaceHidden = windowService.hideApps(except: keep)
+            let count = cleanSpaceHidden.count
+            finish(with: count == 0 ? "Nothing to hide" : "Hid \(count) app\(count == 1 ? "" : "s")")
+        } else {
+            let count = cleanSpaceHidden.count
+            windowService.unhideApps(cleanSpaceHidden)
+            cleanSpaceHidden = []
+            finish(with: "Showed \(count) app\(count == 1 ? "" : "s") again")
         }
     }
 
