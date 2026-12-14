@@ -5,7 +5,8 @@
 # The app is signed with Developer ID and the hardened runtime, then the dmg is signed,
 # notarized by Apple and stapled, so it opens without a Gatekeeper warning.
 #
-# Notarizing needs a notarytool keychain profile, made once with
+# Needs your team in Config/Signing.local.xcconfig (git ignores it; see Config/Signing.xcconfig)
+# and a notarytool keychain profile, made once with
 #   xcrun notarytool store-credentials orbit-notary
 # NOTARY_PROFILE picks another profile; NOTARIZE=0 skips notarizing for a quick local dmg.
 set -euo pipefail
@@ -18,6 +19,11 @@ identity="Developer ID Application"
 profile=${NOTARY_PROFILE:-orbit-notary}
 
 cd "$root"
+if [[ ! -f Config/Signing.local.xcconfig ]]; then
+  echo "Missing Config/Signing.local.xcconfig: the Developer ID build needs your team ID." >&2
+  echo "Copy Config/Signing.local.example.xcconfig to it and fill it in." >&2
+  exit 1
+fi
 # "Any Mac" builds one app for both Apple silicon and Intel. The signing settings here override
 # the project's (Apple Development, for running from Xcode) for this build only.
 xcodebuild -project Orbit.xcodeproj -scheme Orbit -configuration Release \

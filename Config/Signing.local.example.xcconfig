@@ -1,0 +1,6 @@
+// Copy to Signing.local.xcconfig (git ignores that file) and fill in your own team.
+// Your team ID is under Membership details at developer.apple.com/account.
+
+DEVELOPMENT_TEAM = YOURTEAMID
+CODE_SIGN_STYLE = Manual
+CODE_SIGN_IDENTITY = Apple Development
