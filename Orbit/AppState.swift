@@ -82,12 +82,6 @@ struct MenuOption: Identifiable, Equatable {
     init(layout: WindowLayout) {
         self.init(id: layout.rawValue, title: layout.title, symbol: "macwindow.on.rectangle", layout: layout)
     }
-
-    static let media = [
-        MenuOption(id: "playPause", title: "Play / Pause", symbol: "playpause.fill"),
-        MenuOption(id: "next", title: "Next Track", symbol: "forward.fill"),
-        MenuOption(id: "previous", title: "Previous Track", symbol: "backward.fill"),
-    ]
 }
 
 enum TileAction: Equatable {
@@ -113,8 +107,10 @@ enum MenuMode: Equatable {
     case browsing
     /// Scroll changes a level (Volume, Brightness).
     case adjusting(Segment)
-    /// A fanned list beside the ring shows the segment's options (Apps, Media, Windows).
+    /// A fanned list beside the ring shows the segment's options (Apps, Windows, Tile, Settings).
     case picking(Segment)
+    /// Media: the ring becomes a record with the playing song and its controls.
+    case player
 }
 
 @MainActor
@@ -144,6 +140,11 @@ final class AppState: ObservableObject {
     @Published var tileStep: TileStep?
     /// Columns that fit the current screen, shown while choosing a tile layout.
     @Published var tileFitColumns = 0
+    /// Media player: the song on the record, the highlighted button, and a note
+    /// shown under the title (e.g. a permission to grant).
+    @Published var nowPlaying: NowPlaying?
+    @Published var playerControl: MediaControl = .playPause
+    @Published var playerMessage: String?
 
     var currentOption: MenuOption? {
         options.indices.contains(optionIndex) ? options[optionIndex] : nil
@@ -170,5 +171,6 @@ final class AppState: ObservableObject {
         cancelArmed = false
         query = ""
         tileStep = nil
+        playerMessage = nil
     }
 }

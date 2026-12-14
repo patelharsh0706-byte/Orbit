@@ -5,7 +5,7 @@ import CoreAudio
 import CoreServices
 
 /// Real system actions: volume via Core Audio, brightness via emulated brightness keys,
-/// app launching via NSWorkspace. Media and window controls are still simulated.
+/// app launching via NSWorkspace.
 @MainActor
 final class SystemControlService {
     struct AppEntry: Sendable {
@@ -98,7 +98,11 @@ final class SystemControlService {
     /// Presses the hardware brightness key once (same as F1 / F2), so macOS changes the
     /// real backlight and shows its own brightness HUD.
     func stepBrightness(up: Bool) {
-        let key: Int = up ? 2 : 3 // NX_KEYTYPE_BRIGHTNESS_UP / NX_KEYTYPE_BRIGHTNESS_DOWN
+        Self.postAuxKey(up ? 2 : 3) // NX_KEYTYPE_BRIGHTNESS_UP / NX_KEYTYPE_BRIGHTNESS_DOWN
+    }
+
+    /// Presses and releases one of the keyboard's special keys (brightness, media). Needs Accessibility.
+    static func postAuxKey(_ key: Int) {
         for isDown in [true, false] {
             let state = isDown ? 0xA : 0xB
             let event = NSEvent.otherEvent(
@@ -184,12 +188,5 @@ final class SystemControlService {
         } catch {
             return "Couldn't open \(option.title)"
         }
-    }
-
-    // MARK: - Media & windows (simulated)
-
-    func performSimulated(_ option: MenuOption) -> String {
-        print("[Orbit] Simulated action: \(option.title)")
-        return "\(option.title) (simulated)"
     }
 }

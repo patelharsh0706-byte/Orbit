@@ -10,13 +10,16 @@ struct KeyCombo: Codable, Equatable {
 
     static let `default` = KeyCombo(keyCode: UInt32(kVK_Space), carbonModifiers: UInt32(optionKey), keyLabel: "Space")
 
-    var displayString: String {
+    var displayString: String { modifierSymbols + keyLabel }
+
+    /// The modifiers alone, e.g. "⌥" (the keys held during hold mode).
+    var modifierSymbols: String {
         var result = ""
         if carbonModifiers & UInt32(controlKey) != 0 { result += "⌃" }
         if carbonModifiers & UInt32(optionKey) != 0 { result += "⌥" }
         if carbonModifiers & UInt32(shiftKey) != 0 { result += "⇧" }
         if carbonModifiers & UInt32(cmdKey) != 0 { result += "⌘" }
-        return result + keyLabel
+        return result
     }
 
     /// The combo's modifiers as AppKit flags, for checking whether they're still held.
@@ -164,58 +167,5 @@ final class ShortcutManager: ObservableObject {
             }
             return noErr
         }, 1, &spec, context, &handlerRef)
-    }
-}
-
-/// Settings window content: shows and records the activation shortcut.
-struct SettingsView: View {
-    @ObservedObject var shortcuts: ShortcutManager
-    @State private var isRecording = false
-    @State private var monitor: Any?
-
-    var body: some View {
-        Form {
-            LabeledContent("Open Orbit") {
-                HStack {
-                    Button(isRecording ? "Press keys…" : shortcuts.combo.displayString) {
-                        isRecording ? stopRecording() : startRecording()
-                    }
-                    .frame(minWidth: 110)
-                    Button("Reset") { shortcuts.resetToDefault() }
-                        .disabled(shortcuts.combo == .default)
-                }
-            }
-            if let error = shortcuts.registrationError {
-                Text(error).foregroundStyle(.red).font(.callout)
-            }
-            Text("Use at least one of ⌃ ⌥ ⌘. Press Esc to cancel recording.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-        }
-        .formStyle(.grouped)
-        .frame(width: 380)
-        .onDisappear(perform: stopRecording)
-    }
-
-    private func startRecording() {
-        isRecording = true
-        shortcuts.suspend()
-        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            if event.keyCode == UInt16(kVK_Escape) {
-                stopRecording()
-            } else if let combo = KeyCombo(event: event) {
-                shortcuts.update(combo)
-                stopRecording()
-            }
-            return nil
-        }
-    }
-
-    private func stopRecording() {
-        guard isRecording else { return }
-        if let monitor { NSEvent.removeMonitor(monitor) }
-        monitor = nil
-        isRecording = false
-        shortcuts.resume()
     }
 }

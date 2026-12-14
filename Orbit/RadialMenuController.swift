@@ -29,6 +29,10 @@ final class RadialMenuController {
     private let shortcuts: ShortcutManager
     private let windowService = WindowService()
     private let settingsPanes = SettingsPaneService()
+    private let media = MediaService()
+    /// Keeps the player's song and play state current while it's open.
+    private var playerTimer: Timer?
+    private var isRefreshingPlayer = false
     /// Windows step 1 list, kept so "back" from the layout step can restore it.
     private var openWindows: [OpenWindow] = []
 
@@ -152,6 +156,7 @@ final class RadialMenuController {
     func dismiss() {
         guard state.isPresented else { return }
         endHold()
+        stopPlayer()
         removeMonitors()
         withAnimation(.easeIn(duration: 0.14)) { state.isPresented = false }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) { [weak self] in
@@ -237,6 +242,8 @@ final class RadialMenuController {
             let segment = Segment(rawValue: slot)!
             if segment != state.selected { state.selected = segment }
             if isHolding { holdChoseSomething = true }
+        case .player:
+            if let control = playerControl(at: mouse), control != state.playerControl { state.playerControl = control }
         case .picking, .adjusting:
             break
         }
@@ -270,6 +277,7 @@ final class RadialMenuController {
 
         switch state.mode {
         case .browsing: state.cycleSegment(by: -step) // scroll down = clockwise
+        case .player: movePlayerControl(by: -step)
         case .picking: state.moveOption(by: -step)
         case .adjusting(let segment): adjust(segment, up: step > 0)
         }
@@ -297,6 +305,13 @@ final class RadialMenuController {
         switch state.mode {
         case .browsing: inCenter ? dismiss() : activate(state.selected)
         case .adjusting: inCenter ? back() : dismiss()
+        case .player:
+            if inCenter {
+                back()
+            } else if let control = playerControl(at: lastMouse) {
+                state.playerControl = control
+                runPlayerControl()
+            }
         case .picking:
             if inCenter {
                 back()
@@ -362,6 +377,7 @@ final class RadialMenuController {
         switch state.mode {
         case .browsing: activate(state.selected)
         case .adjusting: dismiss()
+        case .player: runPlayerControl()
         case .picking: runCurrentOption()
         }
     }
@@ -369,6 +385,7 @@ final class RadialMenuController {
     private func handleScrollEquivalent(_ step: Int) {
         switch state.mode {
         case .browsing: state.cycleSegment(by: -step)
+        case .player: movePlayerControl(by: -step)
         case .picking: state.moveOption(by: -step)
         case .adjusting(let segment): adjust(segment, up: step > 0)
         }
@@ -393,6 +410,8 @@ final class RadialMenuController {
             if state.options.isEmpty { pendingSteps += step } else { state.moveOption(by: step) }
         case .adjusting(let segment):
             adjust(segment, up: step > 0)
+        case .player:
+            movePlayerControl(by: step)
         }
     }
 
@@ -409,6 +428,8 @@ final class RadialMenuController {
             if state.options.isEmpty { pendingCommit = true } else { commitHoldChoice() }
         case .adjusting:
             dismiss()
+        case .player:
+            break // letting go only ends the hold, so a glance at the player never presses anything
         }
     }
 
@@ -427,6 +448,10 @@ final class RadialMenuController {
     private func back() {
         if state.mode == .browsing {
             dismiss()
+        } else if state.mode == .player {
+            stopPlayer()
+            state.playerMessage = nil
+            state.mode = .browsing
         } else if case .slots = state.tileStep {
             showTileLayouts()
         } else if state.pickedWindow != nil {
@@ -462,9 +487,7 @@ final class RadialMenuController {
             state.optionIndex = 0
             state.mode = .picking(.apps)
         case .media:
-            state.options = MenuOption.media
-            state.optionIndex = 0
-            state.mode = .picking(.media)
+            openPlayer()
         case .windows:
             openWindowList()
         case .tile:
@@ -577,8 +600,66 @@ final class RadialMenuController {
                 let message = await service.launchApp(option)
                 finish(with: message)
             }
-        } else {
-            finish(with: service.performSimulated(option))
+        }
+    }
+
+    // MARK: - Media player
+
+    private func openPlayer() {
+        state.playerControl = .playPause
+        state.playerMessage = nil
+        state.mode = .player
+        refreshPlayer()
+        playerTimer?.invalidate()
+        playerTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refreshPlayer() }
+        }
+    }
+
+    private func stopPlayer() {
+        playerTimer?.invalidate()
+        playerTimer = nil
+    }
+
+    private func refreshPlayer() {
+        guard !isRefreshingPlayer else { return }
+        isRefreshingPlayer = true
+        Task {
+            let now = await media.nowPlaying()
+            isRefreshingPlayer = false
+            guard state.mode == .player else { return }
+            if now != state.nowPlaying { state.nowPlaying = now }
+            if !now.controls.contains(state.playerControl) { state.playerControl = .playPause }
+        }
+    }
+
+    private var playerControls: [MediaControl] { (state.nowPlaying ?? .anyApp).controls }
+
+    private func movePlayerControl(by step: Int) {
+        let controls = playerControls
+        guard let index = controls.firstIndex(of: state.playerControl) else { return }
+        state.playerControl = controls[min(max(index + step, 0), controls.count - 1)]
+    }
+
+    /// The button under a screen point: by angle across the top arc, between the label and the rim.
+    private func playerControl(at point: CGPoint) -> MediaControl? {
+        let dx = point.x - center.x
+        let dy = center.y - point.y // SwiftUI's y-down, like RadialMenuView
+        let distance = hypot(dx, dy)
+        guard distance > deadZone, distance <= RadialMenuView.outerRadius + 30 else { return nil }
+        let controls = playerControls
+        return PlayerLayout.index(atAngle: atan2(dy, dx) * 180 / .pi, count: controls.count).map { controls[$0] }
+    }
+
+    /// Presses the highlighted button; the player stays open and catches up straight away.
+    private func runPlayerControl() {
+        let control = state.playerControl
+        let player = (state.nowPlaying ?? .anyApp).player
+        Task {
+            let message = await media.perform(control, on: player)
+            state.playerMessage = message
+            try? await Task.sleep(for: .milliseconds(150))
+            refreshPlayer()
         }
     }
 

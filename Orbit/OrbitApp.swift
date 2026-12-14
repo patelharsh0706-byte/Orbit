@@ -8,19 +8,22 @@ struct OrbitApp: App {
     var body: some Scene {
         // Menu bar only: LSUIElement (set in the build settings) keeps Orbit out of the Dock.
         MenuBarExtra("Orbit", systemImage: "circle.hexagongrid.circle") {
-            MenuBarContent(controller: appDelegate.controller, shortcuts: appDelegate.shortcuts)
+            MenuBarContent(controller: appDelegate.controller, onboarding: appDelegate.onboarding,
+                           shortcuts: appDelegate.shortcuts)
         }
     }
 }
 
 private struct MenuBarContent: View {
     let controller: RadialMenuController
+    let onboarding: OnboardingWindowController
     @ObservedObject var shortcuts: ShortcutManager
 
     var body: some View {
         Button("Open Orbit  (\(shortcuts.combo.displayString))") { controller.toggle() }
         Button("Settings…") { controller.showSettings() }
             .keyboardShortcut(",")
+        Button("Show Welcome…") { onboarding.show() }
         Divider()
         Button("Quit Orbit") { NSApp.terminate(nil) }
             .keyboardShortcut("q")
@@ -33,11 +36,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let service = SystemControlService()
     let shortcuts = ShortcutManager()
     private(set) lazy var controller = RadialMenuController(state: state, service: service, shortcuts: shortcuts)
+    private(set) lazy var onboarding = OnboardingWindowController(shortcuts: shortcuts) { [weak self] in
+        self?.controller.toggle()
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        shortcuts.onTrigger = { [weak self] in self?.controller.shortcutPressed() }
+        #if DEBUG
+        // `-onboardingRender <folder>`: write a picture of each welcome page, then quit.
+        if let folder = UserDefaults.standard.string(forKey: "onboardingRender") {
+            Task {
+                await onboarding.renderPages(to: URL(fileURLWithPath: folder))
+                NSApp.terminate(nil)
+            }
+            return
+        }
+        #endif
+        shortcuts.onTrigger = { [weak self] in
+            guard let self, !onboarding.interceptShortcut() else { return }
+            controller.shortcutPressed()
+        }
         shortcuts.onStepBack = { [weak self] in self?.controller.shortcutStepBack() }
         shortcuts.onBack = { [weak self] in self?.controller.shortcutBack() }
         NSLog("[Orbit] launched; Accessibility trusted=%d", AXIsProcessTrusted() ? 1 : 0)
+        if onboarding.isFirstLaunch { onboarding.show() }
     }
 }

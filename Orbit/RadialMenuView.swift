@@ -55,6 +55,11 @@ struct RadialMenuView: View {
 
     var body: some View {
         ZStack {
+            if state.mode == .player {
+                PlayerView(state: state)
+                    .frame(width: 2 * Self.outerRadius, height: 2 * Self.outerRadius)
+                    .transition(.opacity.combined(with: .scale(scale: 0.9)))
+            } else {
             ZStack {
                 background
 
@@ -74,6 +79,8 @@ struct RadialMenuView: View {
                     .frame(width: 2 * Self.innerRadius - 16)
             }
             .frame(width: 2 * Self.outerRadius, height: 2 * Self.outerRadius)
+            .transition(.opacity)
+            }
 
             if case .picking = state.mode {
                 OptionFan(state: state)
@@ -84,6 +91,7 @@ struct RadialMenuView: View {
         .animation(highlight, value: state.selected)
         .animation(highlight, value: state.mode)
         .animation(.spring(response: 0.3, dampingFraction: 0.82), value: state.optionIndex)
+        .animation(highlight, value: state.playerControl)
         .animation(.easeOut(duration: 0.15), value: state.cancelArmed)
         .animation(.easeOut(duration: 0.12), value: state.level)
         .scaleEffect(state.isPresented ? 1 : 0.6)
@@ -459,6 +467,8 @@ private struct CenterLabel: View {
                         Text(segment.title).font(.system(size: 13, weight: .semibold))
                         hint(state.options.isEmpty ? "Loading…" : "\(state.optionIndex + 1) of \(state.options.count)")
                     }
+                case .player:
+                    EmptyView() // the player draws its own centre
                 }
             }
         }
@@ -477,6 +487,7 @@ private struct CenterLabel: View {
         switch state.mode {
         case .browsing: return "browse-\(state.selected.rawValue)"
         case .adjusting(let segment): return "adjust-\(segment.rawValue)"
+        case .player: return "player"
         case .picking(let segment):
             let tile = switch state.tileStep {
             case nil: ""
@@ -489,6 +500,216 @@ private struct CenterLabel: View {
 
     private func hint(_ text: String) -> some View {
         Text(text).font(.system(size: 9)).foregroundStyle(.white.opacity(0.55))
+    }
+}
+
+// MARK: - Media player
+
+/// Where the player's buttons sit: an arc across the top of the record, a little past
+/// horizontal on each side. Shared with the controller for hit-testing.
+enum PlayerLayout {
+    /// Degrees clockwise from 3 o'clock (SwiftUI's y-down convention).
+    static let startAngle = -195.0
+    static let sweep = 210.0
+    static let innerRatio: CGFloat = 0.46
+
+    static func span(count: Int) -> Double { sweep / Double(max(count, 1)) }
+
+    /// Button index under an angle, or nil outside the arc.
+    static func index(atAngle degrees: Double, count: Int) -> Int? {
+        var offset = degrees - startAngle
+        if offset < 0 { offset += 360 }
+        guard offset <= sweep else { return nil }
+        return min(Int(offset / span(count: count)), count - 1)
+    }
+}
+
+/// Media: a record. Buttons across the top, the album art spinning in the middle, and the
+/// artist and title curved along the record below, all tinted from the artwork.
+private struct PlayerView: View {
+    @ObservedObject var state: AppState
+
+    private var now: NowPlaying { state.nowPlaying ?? .anyApp }
+
+    var body: some View {
+        let radius = RadialMenuView.outerRadius
+        let tint = now.tint.usingColorSpace(.sRGB) ?? NowPlaying.neutralTint
+        let record = Color(nsColor: tint.blended(withFraction: 0.55, of: .black) ?? tint)
+        let controls = now.controls
+
+        ZStack {
+            // The record: grooves under the buttons, the label and text on top.
+            Circle().fill(record)
+                .frame(width: 2 * radius - 6, height: 2 * radius - 6)
+                .shadow(color: .black.opacity(0.4), radius: 18, y: 8)
+            ForEach(0..<6) { ring in
+                Circle()
+                    .stroke(Color.white.opacity(0.07), lineWidth: 1)
+                    .frame(width: CGFloat(150 + ring * 22), height: CGFloat(150 + ring * 22))
+            }
+
+            ForEach(Array(controls.enumerated()), id: \.element) { index, control in
+                PlayerButton(control: control, index: index, count: controls.count, now: now, tint: tint,
+                             isSelected: control == state.playerControl)
+            }
+
+            ArtworkDisc(artwork: now.artwork, isPlaying: now.isPlaying == true, record: record)
+
+            CurvedText(text: now.artist, radius: 84, font: .systemFont(ofSize: 10, weight: .semibold), maxDegrees: 70)
+                .foregroundStyle(.white.opacity(0.6))
+            CurvedText(text: now.title, radius: 108, font: Self.titleFont, maxDegrees: 120)
+                .foregroundStyle(.white)
+        }
+        .overlay(alignment: .bottom) {
+            if let message = state.playerMessage {
+                Text(message)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 12).padding(.vertical, 6)
+                    .background(Capsule().fill(Color.black.opacity(0.7)))
+                    .fixedSize()
+                    .offset(y: 34)
+            }
+        }
+    }
+
+    private static let titleFont: NSFont = {
+        let base = NSFont.systemFont(ofSize: 17, weight: .bold)
+        return base.fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor: $0, size: 17) } ?? base
+    }()
+}
+
+private struct PlayerButton: View {
+    let control: MediaControl
+    let index: Int
+    let count: Int
+    let now: NowPlaying
+    let tint: NSColor
+    let isSelected: Bool
+
+    var body: some View {
+        let span = PlayerLayout.span(count: count)
+        let start = PlayerLayout.startAngle + Double(index) * span
+        let shape = AnnularSector(startAngle: .degrees(start + 0.8), endAngle: .degrees(start + span - 0.8),
+                                  innerRatio: PlayerLayout.innerRatio)
+        let fill = tint.blended(withFraction: isSelected ? 0.62 : 0.82, of: .white) ?? tint
+        let ink = Color(nsColor: tint.blended(withFraction: 0.75, of: .black) ?? tint)
+        let mid = (start + span / 2) * .pi / 180
+        let iconRadius = RadialMenuView.outerRadius * (1 + PlayerLayout.innerRatio) / 2
+
+        ZStack {
+            shape.fill(Color(nsColor: fill))
+            shape.stroke(Color.white.opacity(0.5), lineWidth: 1)
+            VStack(spacing: 4) {
+                Image(systemName: symbol).font(.system(size: 19, weight: .bold))
+                Circle().fill(Color.red).frame(width: 5, height: 5).opacity(isOn ? 1 : 0)
+            }
+            .foregroundStyle(ink.opacity(isDimmed ? 0.4 : 1))
+            .offset(x: cos(mid) * iconRadius, y: sin(mid) * iconRadius + 4)
+        }
+        .scaleEffect(isSelected ? 1.03 : 1)
+    }
+
+    private var symbol: String {
+        switch control {
+        case .shuffle: "shuffle"
+        case .previous: "backward.end.fill"
+        case .playPause:
+            switch now.isPlaying {
+            case true?: "pause.fill"
+            case false?: "play.fill"
+            case nil: "playpause.fill"
+            }
+        case .next: "forward.end.fill"
+        case .repeatMode: now.repeatMode == .one ? "repeat.1" : "repeat"
+        }
+    }
+
+    /// Shuffle / repeat on: a red dot under the icon.
+    private var isOn: Bool {
+        switch control {
+        case .shuffle: now.shuffle == true
+        case .repeatMode: now.repeatMode.map { $0 != .off } ?? false
+        default: false
+        }
+    }
+
+    private var isDimmed: Bool {
+        (control == .shuffle || control == .repeatMode) && !isOn
+    }
+}
+
+/// The record label: the album art in a circle that turns while the song plays.
+private struct ArtworkDisc: View {
+    let artwork: NSImage?
+    let isPlaying: Bool
+    let record: Color
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !isPlaying)) { context in
+            // One turn every 8 s.
+            let degrees = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 8) / 8 * 360
+            label.rotationEffect(.degrees(isPlaying ? degrees : 0))
+        }
+        .frame(width: 124, height: 124)
+        .background(Circle().fill(Color.black.opacity(0.85)))
+        .overlay(Circle().strokeBorder(record, lineWidth: 5))
+    }
+
+    private var label: some View {
+        ZStack {
+            if let artwork {
+                Image(nsImage: artwork).resizable().aspectRatio(contentMode: .fill)
+            } else {
+                Image(systemName: "music.note").font(.system(size: 30, weight: .semibold)).foregroundStyle(.white.opacity(0.6))
+            }
+            Circle().fill(Color.black).frame(width: 8, height: 8)
+            Circle().strokeBorder(Color.white.opacity(0.5), lineWidth: 1).frame(width: 8, height: 8)
+        }
+        .frame(width: 108, height: 108)
+        .clipShape(Circle())
+    }
+}
+
+/// Text laid along the bottom of a circle, reading left to right, each letter upright
+/// towards the centre. Shortened with "…" past `maxDegrees`.
+private struct CurvedText: View {
+    let text: String
+    let radius: CGFloat
+    let font: NSFont
+    let maxDegrees: Double
+
+    var body: some View {
+        ZStack {
+            ForEach(Array(placed().enumerated()), id: \.offset) { _, glyph in
+                Text(String(glyph.character))
+                    .font(Font(font as CTFont))
+                    .fixedSize()
+                    .rotationEffect(.degrees(glyph.angle - 90))
+                    .offset(x: cos(glyph.angle * .pi / 180) * radius, y: sin(glyph.angle * .pi / 180) * radius)
+            }
+        }
+    }
+
+    /// Each letter's angle (degrees, 90 = straight down), centred on the bottom.
+    private func placed() -> [(character: Character, angle: Double)] {
+        func degrees(_ character: Character) -> Double {
+            let width = (String(character) as NSString).size(withAttributes: [.font: font]).width
+            return Double(width / radius) * 180 / .pi
+        }
+        var characters = Array(text)
+        if characters.map(degrees).reduce(0, +) > maxDegrees {
+            let budget = maxDegrees - degrees("…")
+            var used = 0.0
+            characters = Array(characters.prefix { used += degrees($0); return used <= budget }) + ["…"]
+        }
+        let total = characters.map(degrees).reduce(0, +)
+        var cursor = 90 + total / 2
+        return characters.map { character in
+            let width = degrees(character)
+            defer { cursor -= width }
+            return (character, cursor - width / 2)
+        }
     }
 }
 

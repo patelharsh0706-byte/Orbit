@@ -1,0 +1,462 @@
+import AppKit
+import Carbon.HIToolbox
+import ServiceManagement
+import SwiftUI
+
+/// TEMPORARY: switches for the choices that aren't made yet, so each one can be seen running.
+/// Set from launch arguments, e.g. `-onboardingCopy B -onboardingRequireAccessibility YES`.
+/// Remove once the choices are made.
+enum OnboardingOptions {
+    private static var defaults: UserDefaults { .standard }
+
+    static var copy: OnboardingCopy { defaults.string(forKey: "onboardingCopy") == "B" ? .b : .a }
+    static var requiresAccessibility: Bool { defaults.bool(forKey: "onboardingRequireAccessibility") }
+    static var followsSystemLook: Bool { defaults.string(forKey: "onboardingLook") == "system" }
+    static var usesSystemAccent: Bool { defaults.string(forKey: "onboardingAccent") == "system" }
+    /// "off" (default), "on", or "hidden" to leave the feature out.
+    static var loginItem: String { defaults.string(forKey: "onboardingLogin") ?? "off" }
+
+    static var accent: Color {
+        usesSystemAccent ? .accentColor : Color(red: 1.0, green: 0.58, blue: 0.33)
+    }
+}
+
+/// DRAFT wording, two variants per page. Nothing here is final.
+struct OnboardingCopy {
+    var helloTitle, helloBody, helloButton: String
+    var permissionsTitle, permissionsBody: String
+    var accessibilityNeeded, accessibilitySkippable: String
+    var everydayTitle, everydayBody: String
+    var tilingTitle, tilingBody: String
+    var readyTitle, readyBody, bubble: String
+    var cards: [Demo: (title: String, body: String)]
+
+    static let a = OnboardingCopy(
+        helloTitle: "Your Mac's controls, in one ring",
+        helloBody: "Press the shortcut and a ring opens under your pointer: volume, brightness, apps, music and windows.",
+        helloButton: "Get started",
+        permissionsTitle: "Set up Orbit",
+        permissionsBody: "One permission and one shortcut. You can change both later in Settings.",
+        accessibilityNeeded: "Orbit needs this to move and arrange your windows.",
+        accessibilitySkippable: "Lets Orbit move and arrange windows. The Windows and Window Tile features stay off until you allow this.",
+        everydayTitle: "Everyday controls",
+        everydayBody: "Six things you reach for all day. Press play on a card to see it.",
+        tilingTitle: "Window Tile",
+        tilingBody: "Arrange what's on screen without dragging anything.",
+        readyTitle: "You're ready",
+        readyBody: "Orbit runs quietly in your menu bar. Open the ring whenever you need it.",
+        bubble: "Orbit lives here",
+        cards: [
+            .volume: ("Volume", "Scroll to turn it up or down."),
+            .brightness: ("Brightness", "Scroll to dim or brighten the screen."),
+            .apps: ("Apps", "Open or switch to an app."),
+            .media: ("Media", "Play, pause and skip from a record."),
+            .windows: ("Windows", "Jump to any open window."),
+            .settings: ("Settings", "Type to find a System Settings page."),
+            .tileLayout: ("Tile a layout", "Pick columns or a grid; your windows fill it."),
+            .pickSlots: ("Pick slots", "Choose which window goes where."),
+            .untile: ("Untile", "Put every window back where it was."),
+            .cleanSpace: ("Clean Space", "Hide everything except what you tiled."),
+        ]
+    )
+
+    static let b = OnboardingCopy(
+        helloTitle: "Hello. This is Orbit.",
+        helloBody: "One shortcut, one ring. Everything you adjust on your Mac sits around your pointer.",
+        helloButton: "Use Orbit",
+        permissionsTitle: "Before you start",
+        permissionsBody: "Allow window control and choose your shortcut.",
+        accessibilityNeeded: "Required: Orbit can't arrange windows without it.",
+        accessibilitySkippable: "Optional. Without it, Orbit can't touch your windows.",
+        everydayTitle: "What's in the ring",
+        everydayBody: "Tap play to watch each one.",
+        tilingTitle: "Tidy your windows",
+        tilingBody: "Four ways to arrange the screen in a second.",
+        readyTitle: "That's it",
+        readyBody: "Orbit waits in the menu bar until you call it.",
+        bubble: "Find Orbit here",
+        cards: [
+            .volume: ("Volume", "Louder, quieter."),
+            .brightness: ("Brightness", "Brighter, dimmer."),
+            .apps: ("Apps", "Launch and switch."),
+            .media: ("Media", "Your music, on a record."),
+            .windows: ("Windows", "Every open window, one flick away."),
+            .settings: ("Settings", "Any settings page, by name."),
+            .tileLayout: ("Tile", "Side by side, instantly."),
+            .pickSlots: ("Pick slots", "You decide the order."),
+            .untile: ("Untile", "Undo the arrangement."),
+            .cleanSpace: ("Clean Space", "Clear the clutter behind."),
+        ]
+    )
+}
+
+@MainActor
+final class OnboardingModel: ObservableObject {
+    enum Page: Int, CaseIterable { case hello, permissions, everyday, tiling, ready }
+
+    @Published var page: Page = .hello {
+        didSet { playing = nil }
+    }
+    /// The one demo that is playing, if any.
+    @Published var playing: Demo?
+    @Published var accessibility = AXIsProcessTrusted()
+    @Published var shortcutTried = false
+    @Published var opensAtLogin = OnboardingOptions.loginItem == "on"
+    /// False when the menu bar icon is hidden (crowded bar, notch): the last page says so in words.
+    @Published var menuBarIconFound = true
+
+    let shortcuts: ShortcutManager
+    let copy = OnboardingOptions.copy
+    var onFinish: () -> Void = {}
+
+    init(shortcuts: ShortcutManager) {
+        self.shortcuts = shortcuts
+    }
+
+    var canContinue: Bool {
+        page != .permissions || accessibility || !OnboardingOptions.requiresAccessibility
+    }
+
+    func next() {
+        guard canContinue else { return }
+        if page == .permissions { applyLoginItem() }
+        if let next = Page(rawValue: page.rawValue + 1) { page = next } else { onFinish() }
+    }
+
+    func back() {
+        if let previous = Page(rawValue: page.rawValue - 1) { page = previous }
+    }
+
+    func toggle(_ demo: Demo) {
+        playing = playing == demo ? nil : demo
+    }
+
+    private func applyLoginItem() {
+        guard OnboardingOptions.loginItem != "hidden" else { return }
+        do {
+            if opensAtLogin {
+                if SMAppService.mainApp.status != .enabled { try SMAppService.mainApp.register() }
+            } else if SMAppService.mainApp.status == .enabled {
+                try SMAppService.mainApp.unregister()
+            }
+        } catch {
+            NSLog("[Orbit] open at login failed: %@", error.localizedDescription)
+        }
+    }
+}
+
+struct OnboardingView: View {
+    @ObservedObject var model: OnboardingModel
+
+    static let size = CGSize(width: 920, height: 640)
+    private var copy: OnboardingCopy { model.copy }
+
+    var body: some View {
+        let content = VStack(spacing: 0) {
+            page
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .id(model.page)
+                .transition(.opacity)
+            footer
+        }
+        .frame(width: Self.size.width, height: Self.size.height)
+        .animation(.easeInOut(duration: 0.2), value: model.page)
+
+        if OnboardingOptions.followsSystemLook {
+            content.background(Color(nsColor: .windowBackgroundColor))
+        } else {
+            content.background(Color(red: 0.055, green: 0.055, blue: 0.067)).environment(\.colorScheme, .dark)
+        }
+    }
+
+    @ViewBuilder private var page: some View {
+        switch model.page {
+        case .hello: hello
+        case .permissions: PermissionsPage(model: model)
+        case .everyday: cardPage(copy.everydayTitle, copy.everydayBody, demos: Demo.everyday, columns: 3)
+        case .tiling: cardPage(copy.tilingTitle, copy.tilingBody, demos: Demo.tiling, columns: 2)
+        case .ready: ready
+        }
+    }
+
+    // MARK: Pages
+
+    private var hello: some View {
+        VStack(spacing: 28) {
+            ZStack {
+                MockDesktop(scene: DesktopScript.poster(.intro))
+                RingDemo(demo: .intro, isPlaying: true, scale: 0.8)
+            }
+            .frame(width: 600, height: 330)
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.white.opacity(0.12)))
+
+            heading(copy.helloTitle, copy.helloBody)
+        }
+        .padding(.top, 44)
+    }
+
+    private func cardPage(_ title: String, _ body: String, demos: [Demo], columns: Int) -> some View {
+        VStack(spacing: 24) {
+            heading(title, body)
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16), count: columns), spacing: 16) {
+                ForEach(demos) { demo in
+                    DemoCard(demo: demo, text: copy.cards[demo] ?? ("", ""), isPlaying: model.playing == demo,
+                             height: columns == 3 ? 140 : 150) { model.toggle(demo) }
+                }
+            }
+            .padding(.horizontal, columns == 3 ? 44 : 130)
+        }
+        .padding(.top, 40)
+    }
+
+    private var ready: some View {
+        VStack(spacing: 22) {
+            Image(systemName: "circle.hexagongrid.circle")
+                .font(.system(size: 64, weight: .light))
+                .foregroundStyle(OnboardingOptions.accent)
+            heading(copy.readyTitle, copy.readyBody)
+            if !model.menuBarIconFound {
+                Text("Orbit's icon is hidden by a crowded menu bar. The shortcut still works.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func heading(_ title: String, _ body: String) -> some View {
+        VStack(spacing: 10) {
+            Text(title).font(.system(size: 30, weight: .semibold, design: .rounded))
+            Text(body)
+                .font(.system(size: 15))
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 520)
+        }
+    }
+
+    // MARK: Footer
+
+    private var footer: some View {
+        HStack(spacing: 14) {
+            Button(action: model.back) {
+                Image(systemName: "chevron.left").font(.system(size: 13, weight: .semibold)).frame(width: 30, height: 30)
+            }
+            .buttonStyle(.plain)
+            .background(Circle().fill(.primary.opacity(0.08)))
+            .opacity(model.page == .hello ? 0 : 1)
+            .disabled(model.page == .hello)
+
+            HStack(spacing: 6) {
+                ForEach(OnboardingModel.Page.allCases, id: \.self) { page in
+                    Capsule()
+                        .fill(page == model.page ? AnyShapeStyle(OnboardingOptions.accent) : AnyShapeStyle(.primary.opacity(0.18)))
+                        .frame(width: page == model.page ? 22 : 12, height: 4)
+                }
+            }
+            Spacer()
+            Button(action: model.next) {
+                HStack(spacing: 8) {
+                    Text(continueTitle)
+                    Text("↩").opacity(0.55)
+                }
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(.black.opacity(0.85))
+                .padding(.horizontal, 18)
+                .frame(height: 36)
+                .background(Capsule().fill(OnboardingOptions.accent))
+            }
+            .buttonStyle(.plain)
+            .keyboardShortcut(.defaultAction)
+            .opacity(model.canContinue ? 1 : 0.35)
+            .disabled(!model.canContinue)
+        }
+        .padding(.horizontal, 28)
+        .padding(.bottom, 24)
+    }
+
+    private var continueTitle: String {
+        switch model.page {
+        case .hello: copy.helloButton
+        case .ready: "Press \(model.shortcuts.combo.displayString)"
+        default: "Continue"
+        }
+    }
+}
+
+// MARK: - Cards
+
+private struct DemoCard: View {
+    let demo: Demo
+    let text: (title: String, body: String)
+    let isPlaying: Bool
+    let height: CGFloat
+    let toggle: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ZStack(alignment: .bottomTrailing) {
+                Group {
+                    if demo.usesRing {
+                        RingDemo(demo: demo, isPlaying: isPlaying, scale: 0.42)
+                    } else {
+                        DesktopDemo(demo: demo, isPlaying: isPlaying)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .frame(height: height)
+                .background(Color.black.opacity(0.35))
+                .clipped()
+
+                Button(action: toggle) {
+                    Image(systemName: isPlaying ? "pause.fill" : "play.fill")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(.black.opacity(0.85))
+                        .frame(width: 28, height: 28)
+                        .background(Circle().fill(OnboardingOptions.accent))
+                }
+                .buttonStyle(.plain)
+                .padding(8)
+                .accessibilityLabel(isPlaying ? "Stop \(text.title) demo" : "Play \(text.title) demo")
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(text.title).font(.system(size: 14, weight: .semibold))
+                Text(text.body).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(2)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .background(Color.primary.opacity(0.06))
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.primary.opacity(0.1)))
+    }
+}
+
+// MARK: - Permissions page
+
+private struct PermissionsPage: View {
+    @ObservedObject var model: OnboardingModel
+
+    private let permissionCheck = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
+
+    var body: some View {
+        VStack(spacing: 26) {
+            VStack(spacing: 10) {
+                Text(model.copy.permissionsTitle).font(.system(size: 30, weight: .semibold, design: .rounded))
+                Text(model.copy.permissionsBody).font(.system(size: 15)).foregroundStyle(.secondary)
+            }
+            VStack(spacing: 0) {
+                row("accessibility", "Accessibility",
+                    OnboardingOptions.requiresAccessibility ? model.copy.accessibilityNeeded : model.copy.accessibilitySkippable) {
+                    if model.accessibility { granted } else { Button("Grant Access", action: grantAccessibility) }
+                }
+                Divider()
+                if OnboardingOptions.loginItem != "hidden" {
+                    row("power", "Open at login", "Start Orbit when you turn on your Mac.") {
+                        Toggle("", isOn: $model.opensAtLogin).labelsHidden().toggleStyle(.switch)
+                    }
+                    Divider()
+                }
+                row("keyboard", "Shortcut", "Click to change it.") {
+                    ShortcutRecorder(shortcuts: model.shortcuts)
+                }
+                Divider()
+                row("hand.tap", "Try it", "Press \(model.shortcuts.combo.displayString) now.") {
+                    if model.shortcutTried { granted } else { Text("Waiting…").foregroundStyle(.secondary) }
+                }
+            }
+            .background(Color.primary.opacity(0.06))
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .frame(width: 560)
+        }
+        .tint(OnboardingOptions.accent)
+        .onReceive(permissionCheck) { _ in
+            model.accessibility = AXIsProcessTrusted()
+        }
+    }
+
+    private var granted: some View {
+        Image(systemName: "checkmark.circle.fill").font(.system(size: 18)).foregroundStyle(.green)
+    }
+
+    private func row(_ symbol: String, _ title: String, _ detail: String,
+                     @ViewBuilder trailing: () -> some View) -> some View {
+        HStack(spacing: 14) {
+            Image(systemName: symbol).font(.system(size: 18)).foregroundStyle(OnboardingOptions.accent).frame(width: 28)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.system(size: 14, weight: .semibold))
+                Text(detail).font(.system(size: 12)).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 12)
+            trailing()
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 13)
+    }
+
+    /// Asks macOS to list Orbit under Accessibility, then opens that pane.
+    private func grantAccessibility() {
+        let prompt = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
+        AXIsProcessTrustedWithOptions(prompt)
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+}
+
+/// Click, then press the new shortcut. Esc cancels.
+private struct ShortcutRecorder: View {
+    @ObservedObject var shortcuts: ShortcutManager
+    @State private var monitor: Any?
+
+    var body: some View {
+        Button(monitor == nil ? shortcuts.combo.displayString : "Press keys…") {
+            monitor == nil ? start() : stop()
+        }
+        .onDisappear(perform: stop)
+    }
+
+    private func start() {
+        shortcuts.suspend()
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            if event.keyCode == UInt16(kVK_Escape) {
+                stop()
+            } else if let combo = KeyCombo(event: event) {
+                shortcuts.update(combo)
+                stop()
+            }
+            return nil
+        }
+    }
+
+    private func stop() {
+        guard let monitor else { return }
+        NSEvent.removeMonitor(monitor)
+        self.monitor = nil
+        shortcuts.resume()
+    }
+}
+
+// MARK: - Menu bar bubble
+
+/// Sits under the menu bar icon on the last page.
+struct OnboardingBubble: View {
+    let text: String
+
+    static let size = CGSize(width: 190, height: 62)
+
+    var body: some View {
+        VStack(spacing: 2) {
+            Image(systemName: "arrowtriangle.up.fill").font(.system(size: 12))
+            Text(text)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.black.opacity(0.85))
+                .padding(.horizontal, 14)
+                .frame(height: 34)
+                .background(Capsule().fill(OnboardingOptions.accent))
+        }
+        .foregroundStyle(OnboardingOptions.accent)
+        .frame(width: Self.size.width, height: Self.size.height, alignment: .top)
+    }
+}
