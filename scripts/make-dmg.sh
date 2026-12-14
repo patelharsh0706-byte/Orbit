@@ -1,22 +1,34 @@
 #!/bin/zsh
-# Builds Orbit (Release) and packs it into build/Orbit-<version>.dmg.
+# Builds Orbit (Release) and packs it into build/Orbit-<version>.dmg, ready to hand out.
 # Opening the dmg shows Orbit.app, an arrow, and an Applications shortcut: drag one onto the other.
 #
-# Signing uses whatever the project is set to (today: Apple Development). Until the app is
-# signed with a Developer ID and notarized, people who download it see a Gatekeeper warning.
+# The app is signed with Developer ID and the hardened runtime, then the dmg is signed,
+# notarized by Apple and stapled, so it opens without a Gatekeeper warning.
+#
+# Notarizing needs a notarytool keychain profile, made once with
+#   xcrun notarytool store-credentials orbit-notary
+# NOTARY_PROFILE picks another profile; NOTARIZE=0 skips notarizing for a quick local dmg.
 set -euo pipefail
 
 root=${0:A:h:h}
 build="$root/build"
 assets="$build/dmg-assets"
 venv="$build/.venv"
+identity="Developer ID Application"
+profile=${NOTARY_PROFILE:-orbit-notary}
 
 cd "$root"
-# "Any Mac" builds one app for both Apple silicon and Intel.
+# "Any Mac" builds one app for both Apple silicon and Intel. The signing settings here override
+# the project's (Apple Development, for running from Xcode) for this build only.
 xcodebuild -project Orbit.xcodeproj -scheme Orbit -configuration Release \
-  -destination "generic/platform=macOS" -derivedDataPath "$build/DerivedData" build -quiet
+  -destination "generic/platform=macOS" -derivedDataPath "$build/DerivedData" \
+  CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="$identity" ENABLE_HARDENED_RUNTIME=YES \
+  CODE_SIGN_ENTITLEMENTS="$root/scripts/Orbit-DevID.entitlements" \
+  CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO OTHER_CODE_SIGN_FLAGS=--timestamp \
+  build -quiet
 
 app="$build/DerivedData/Build/Products/Release/Orbit.app"
+codesign --verify --strict "$app"
 version=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" "$app/Contents/Info.plist")
 dmg="$build/Orbit-$version.dmg"
 
@@ -34,5 +46,20 @@ fi
 
 rm -f "$dmg"
 "$venv/bin/dmgbuild" -s scripts/dmg-settings.py -D app="$app" -D background="$assets/bg.tiff" "Orbit" "$dmg" >/dev/null
+codesign --sign "$identity" --timestamp "$dmg"
+
+if [[ ${NOTARIZE:-1} != 0 ]]; then
+  # Notarizing the dmg covers the app inside it. --wait blocks until Apple answers (usually minutes).
+  result=$(xcrun notarytool submit "$dmg" --keychain-profile "$profile" --wait --output-format json)
+  submission=$(plutil -extract id raw - <<< "$result")
+  notary_status=$(plutil -extract status raw - <<< "$result")
+  if [[ $notary_status != Accepted ]]; then
+    echo "Notarization $notary_status. Apple's log:" >&2
+    xcrun notarytool log "$submission" --keychain-profile "$profile" >&2
+    exit 1
+  fi
+  xcrun stapler staple -q "$dmg"
+  spctl --assess --type open --context context:primary-signature "$dmg"
+fi
 
 echo "$dmg"
