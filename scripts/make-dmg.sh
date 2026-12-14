@@ -38,7 +38,21 @@ xcodebuild -project Orbit.xcodeproj -scheme Orbit -configuration Release \
   build -quiet
 
 app="$build/DerivedData/Build/Products/Release/Orbit.app"
-codesign --verify --strict "$app"
+
+# Sparkle's helpers (installer, downloader, Autoupdate, Updater.app) arrive signed by Sparkle, and
+# Xcode doesn't re-sign them. Notarization needs every binary signed with our Developer ID, the
+# hardened runtime and a timestamp, so re-sign them inside-out, then the framework, then the app.
+sparkle="$app/Contents/Frameworks/Sparkle.framework"
+if [[ -d $sparkle ]]; then
+  sign() { codesign --force --sign "$identity" --options runtime --timestamp "$@"; }
+  sign "$sparkle/Versions/B/XPCServices/Installer.xpc"
+  sign --preserve-metadata=entitlements "$sparkle/Versions/B/XPCServices/Downloader.xpc"
+  sign "$sparkle/Versions/B/Autoupdate"
+  sign "$sparkle/Versions/B/Updater.app"
+  sign "$sparkle"
+  sign --entitlements "$root/scripts/Orbit-DevID.entitlements" "$app"
+fi
+codesign --verify --strict --deep "$app"
 version=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" "$app/Contents/Info.plist")
 build_number=$(/usr/libexec/PlistBuddy -c "Print CFBundleVersion" "$app/Contents/Info.plist")
 dmg="$build/Orbit-v$version-$build_number.dmg"
