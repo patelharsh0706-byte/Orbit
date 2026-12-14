@@ -12,6 +12,9 @@ xcuserdata/
 *.xccheckout
 
 # Signing material and secrets
+# Personal signing settings (team ID, certificate): see Config/Signing.xcconfig
+Config/Signing.local.xcconfig
+*.local.xcconfig
 *.p12
 *.cer
 *.certSigningRequest
@@ -24,6 +27,7 @@ xcuserdata/
 
 # Local tool settings
 .claude/settings.local.json
+.claude/launch.json
 
 # macOS
 .DS_Store

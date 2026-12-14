@@ -1,0 +1,15 @@
+// Code signing for builds from Xcode.
+//
+// Personal signing details (your Apple team) live in Signing.local.xcconfig next to this
+// file. Git ignores it, so no team ID or certificate name is ever committed. To set it up:
+//
+//   cp Config/Signing.local.example.xcconfig Config/Signing.local.xcconfig
+//
+// then put your own team ID in it. Without it, Xcode signs to run locally only (ad hoc),
+// which works on your own Mac but means macOS asks for permissions again after each build.
+
+CODE_SIGN_STYLE = Automatic
+CODE_SIGN_IDENTITY = -
+DEVELOPMENT_TEAM =
+
+#include? "Signing.local.xcconfig"

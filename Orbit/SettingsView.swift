@@ -1,0 +1,187 @@
+import AppKit
+import ApplicationServices
+import Carbon.HIToolbox
+import Combine
+import SwiftUI
+
+/// Orbit's settings window: the shortcut to open it, what each segment does,
+/// the keys that work inside it, and the permissions it needs.
+struct SettingsView: View {
+    @ObservedObject var shortcuts: ShortcutManager
+    @State private var isRecording = false
+    @State private var monitor: Any?
+    @State private var accessibility = AXIsProcessTrusted()
+    @State private var screenRecording = CGPreflightScreenCaptureAccess()
+
+    /// Permissions can change in System Settings while this window is open.
+    private let permissionCheck = Timer.publish(every: 2, on: .main, in: .common).autoconnect()
+
+    var body: some View {
+        Form {
+            header
+
+            Section("Shortcut") {
+                LabeledContent("Open Orbit") {
+                    HStack {
+                        Button(isRecording ? "Press keys…" : shortcuts.combo.displayString) {
+                            isRecording ? stopRecording() : startRecording()
+                        }
+                        .frame(minWidth: 110)
+                        Button("Reset") { shortcuts.resetToDefault() }
+                            .disabled(shortcuts.combo == .default)
+                    }
+                }
+                if let error = shortcuts.registrationError {
+                    Text(error).foregroundStyle(.red).font(.callout)
+                }
+                Text(isRecording
+                     ? "Press the new shortcut, using at least one of ⌃ ⌥ ⌘. Esc cancels."
+                     : "Click the shortcut to change it. The keys below follow your choice.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+
+            Section("What's in the ring") {
+                ForEach(Segment.allCases) { segment in
+                    Label {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(segment.title).fontWeight(.medium)
+                            Text(Self.summary(of: segment)).font(.callout).foregroundStyle(.secondary)
+                        }
+                    } icon: {
+                        Image(systemName: segment.symbol)
+                            .foregroundStyle(Color.accentColor)
+                            .frame(width: 22) // keeps the titles lined up
+                    }
+                }
+            }
+
+            Section("Keys") {
+                ForEach(keys, id: \.keys) { row in
+                    LabeledContent {
+                        Text(row.action).foregroundStyle(.secondary)
+                    } label: {
+                        Text(row.keys).font(.system(.body, design: .rounded)).fontWeight(.semibold)
+                    }
+                }
+            }
+
+            Section("Permissions") {
+                permission("Accessibility", granted: accessibility,
+                           detail: "Brightness, media keys, moving and tiling windows",
+                           pane: "Privacy_Accessibility") {
+                    // Adds Orbit to the Accessibility list so the user only has to flip its switch.
+                    let prompt = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
+                    AXIsProcessTrustedWithOptions(prompt)
+                }
+                permission("Screen Recording", granted: screenRecording,
+                           detail: "Window previews in Windows and Window Tile",
+                           pane: "Privacy_ScreenCapture") {
+                    // macOS only lists an app under Screen Recording once it has asked for access.
+                    CGRequestScreenCaptureAccess()
+                }
+                permission("Automation", granted: nil,
+                           detail: "Song info for Spotify and Music; macOS asks the first time you open Media",
+                           pane: "Privacy_Automation")
+            }
+        }
+        .formStyle(.grouped)
+        .frame(width: 460, height: 640)
+        .onReceive(permissionCheck) { _ in
+            accessibility = AXIsProcessTrusted()
+            screenRecording = CGPreflightScreenCaptureAccess()
+        }
+        .onDisappear(perform: stopRecording)
+    }
+
+    private var header: some View {
+        HStack(spacing: 14) {
+            Image(systemName: "circle.hexagongrid.circle.fill")
+                .font(.system(size: 40))
+                .foregroundStyle(Color.accentColor)
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Orbit").font(.title2).fontWeight(.bold)
+                Text("Press \(shortcuts.combo.displayString) anywhere. The ring opens at your pointer: point at a segment and click, or keep holding \(holdKeys) and tap \(shortcuts.combo.keyLabel).")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(.vertical, 4)
+    }
+
+    private var holdKeys: String { shortcuts.combo.modifierSymbols }
+
+    private var keys: [(keys: String, action: String)] {
+        let combo = shortcuts.combo
+        return [
+            ("\(holdKeys) + tap \(combo.keyLabel)", "Open, then step to the next item"),
+            ("\(holdKeys)⇧\(combo.keyLabel)", "Step back"),
+            ("Let go of \(holdKeys)", "Choose what's highlighted"),
+            ("\(holdKeys)Z", "Go back a level, choosing nothing"),
+            ("Pointer back to centre, let go", "Cancel"),
+            ("Click  ·  ↩", "Choose"),
+            ("Scroll  ·  arrow keys", "Move between items, or change a level"),
+            ("Esc  ·  right-click", "Back, or close"),
+        ]
+    }
+
+    private static func summary(of segment: Segment) -> String {
+        switch segment {
+        case .volume: "Scroll to turn the volume up or down."
+        case .brightness: "Scroll to dim or brighten the screen."
+        case .apps: "Your most-used apps first. Pick one to open it."
+        case .media: "Play, pause and skip in Spotify, Music or any player."
+        case .windows: "Switch to any open window, or snap it to a half."
+        case .tile: "Arrange this screen in columns or a grid. Untile puts it back."
+        case .settings: "Jump to a System Settings pane. Type to filter."
+        }
+    }
+
+    /// A permission row: whether it's on (nil when macOS can't tell), what it's for, and a way there.
+    /// `register` asks macOS for access first, which is what puts Orbit in that pane's list.
+    private func permission(_ name: String, granted: Bool?, detail: String, pane: String,
+                            register: (() -> Void)? = nil) -> some View {
+        LabeledContent {
+            Button("Open") {
+                if granted != true { register?() }
+                if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)") {
+                    NSWorkspace.shared.open(url)
+                }
+            }
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: granted == nil ? "questionmark.circle" : granted! ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
+                    .foregroundStyle(granted == nil ? Color.secondary : granted! ? Color.green : Color.orange)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(name)
+                    Text(detail).font(.callout).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    // MARK: - Recording a new shortcut
+
+    private func startRecording() {
+        isRecording = true
+        shortcuts.suspend()
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            if event.keyCode == UInt16(kVK_Escape) {
+                stopRecording()
+            } else if let combo = KeyCombo(event: event) {
+                shortcuts.update(combo)
+                stopRecording()
+            }
+            return nil
+        }
+    }
+
+    private func stopRecording() {
+        guard isRecording else { return }
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+        isRecording = false
+        shortcuts.resume()
+    }
+}

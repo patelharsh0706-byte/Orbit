@@ -6,17 +6,40 @@ A floating radial command menu for macOS. Press **⌥ Space**, point at a segmen
 
 *Click the preview to watch the full video.*
 
-Needs macOS 14+ and Xcode 16+. No dependencies.
+**Version 0.1.** Needs macOS 14 or later, on Apple silicon or Intel. No dependencies.
 
-## Build & run
+## Install
 
-1. Open `Orbit.xcodeproj`.
-2. In **Signing & Capabilities**, choose your own team.
-3. Press **⌘R**. Orbit lives in the menu bar, not the Dock.
+Open `Orbit-0.1.dmg` and drag Orbit onto Applications. The download is signed and notarized
+by Apple, so it opens without a warning. Orbit lives in the menu bar, not the Dock. A welcome
+window walks you through the shortcut and permissions on first launch.
+
+## Permissions
+
+Orbit asks only for what a feature needs. **Settings…** in its menu shows each one's status,
+and its **Open** button lists Orbit in the right System Settings pane, ready to switch on.
+
+- **Accessibility**: brightness, media keys, moving and tiling windows.
+- **Screen Recording**: window previews in Windows and Window Tile. Quit and reopen Orbit after
+  allowing it. Thumbnails are only shown in the ring, never saved or uploaded.
+- **Automation**: song info for Spotify and Music. macOS asks the first time you open Media.
+
+## Build from source
+
+Needs Xcode 16 or later.
+
+1. Open `Orbit.xcodeproj` and press **⌘R**. Without a team, Xcode signs to run on your Mac only.
+2. To sign with your own Apple team, copy `Config/Signing.local.example.xcconfig` to
+   `Config/Signing.local.xcconfig` and put your team ID in it. Git ignores that file, so your
+   signing details stay on your Mac.
+3. `scripts/make-dmg.sh` builds the release DMG: signed with your Developer ID, notarized and
+   stapled. It needs a notarytool profile, made once with
+   `xcrun notarytool store-credentials orbit-notary`.
 
 ## Keys
 
 - **⌥ Space**: open or close the menu
+- **Keep holding ⌥ and tap Space**: step to the next item; let go of ⌥ to choose it
 - **Point, scroll or arrow keys**: move between items
 - **Click, Return or Space**: open or run the item
 - **Esc or right-click**: go back
@@ -28,8 +51,9 @@ You can change the shortcut under **Settings…** in Orbit's menu bar menu.
 - **Volume**: scroll to change the system volume.
 - **Brightness**: scroll to change screen brightness. Needs Accessibility permission.
 - **Apps**: your most-used apps. Click one to open it.
-- **Media**: play/pause, next and previous track (simulated for now).
+- **Media**: play, pause and skip in Spotify, Music or any player, with the current song.
 - **Windows**: switch to an open window or snap it to a layout. Needs Screen Recording permission.
+- **Window Tile**: arrange this screen in columns or a grid, picking which window goes where. Untile puts them back; Clean Space hides the rest.
 - **Settings**: Mac System Settings panes, recently used first. Type to filter.
 
 ## Files
@@ -40,7 +64,10 @@ You can change the shortcut under **Settings…** in Orbit's menu bar menu.
 | `AppState.swift` | Segments, options, mode and selection state |
 | `RadialMenuView.swift` | Ring drawing, option fan and centre label |
 | `RadialMenuController.swift` | Placement and pointer / scroll / click / key handling |
-| `ShortcutManager.swift` | Global hot key and the shortcut recorder |
+| `ShortcutManager.swift` | Global hot key and hold-to-step |
+| `SettingsView.swift` | Settings window: shortcut recorder, keys and permissions |
+| `OnboardingView.swift`, `OnboardingDemos.swift`, `OnboardingWindowController.swift` | First-launch welcome window and its animated demos |
+| `MediaService.swift` | Now playing and controls for Spotify, Music and other players |
 | `SystemControlService.swift` | Volume, brightness and app launching |
-| `WindowService.swift` | Window list, thumbnails and layouts |
+| `WindowService.swift` | Window list, thumbnails, layouts and tiling |
 | `SettingsPaneService.swift` | System Settings panes, recent-first ordering, filtering |

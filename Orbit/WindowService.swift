@@ -41,6 +41,37 @@ enum WindowLayout: String, CaseIterable {
     }
 }
 
+/// How Window Tile arranges the windows on one screen.
+enum TileLayout: Codable, Hashable {
+    case columns(Int)
+    case grid2x2
+
+    var slotCount: Int {
+        switch self {
+        case .columns(let count): count
+        case .grid2x2: 4
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .columns(let count): "\(count) Columns"
+        case .grid2x2: "Grid 2×2"
+        }
+    }
+
+    /// Each slot's area on the screen, as fractions (top-left origin), in slot order.
+    var unitRects: [CGRect] {
+        switch self {
+        case .columns(let count):
+            (0..<count).map { CGRect(x: Double($0) / Double(count), y: 0, width: 1 / Double(count), height: 1) }
+        case .grid2x2:
+            [CGRect(x: 0, y: 0, width: 0.5, height: 0.5), CGRect(x: 0.5, y: 0, width: 0.5, height: 0.5),
+             CGRect(x: 0, y: 0.5, width: 0.5, height: 0.5), CGRect(x: 0.5, y: 0.5, width: 0.5, height: 0.5)]
+        }
+    }
+}
+
 /// Lists open windows with live thumbnails (ScreenCaptureKit, needs Screen Recording) and
 /// moves / raises them (Accessibility). Only public APIs.
 @MainActor
@@ -165,17 +196,104 @@ final class WindowService {
         return (try? await NSWorkspace.shared.openApplication(at: url, configuration: configuration)) != nil
     }
 
+    // MARK: - Tiling
+
+    /// Narrowest column worth tiling into; decides how many columns "fit" a screen.
+    nonisolated static let minColumnWidth: CGFloat = 480
+    /// Space between tiles (half of it also edges the screen).
+    nonisolated static let tileGap: CGFloat = 8
+
+    /// Accessibility handles of the windows Orbit tiled. Untile moves them back through these
+    /// directly, instead of finding each window again by its (now changed) frame or title.
+    private var tiledHandles: [CGWindowID: (element: AXUIElement, pid: pid_t)] = [:]
+
+    func maxColumns(on screen: NSScreen?) -> Int {
+        max(1, Int((screen?.visibleFrame.width ?? 0) / Self.minColumnWidth))
+    }
+
+    /// The screen holding most of a window (frame in top-left global coordinates).
+    static func screen(containing frame: CGRect) -> NSScreen? {
+        let cocoaFrame = flipped(frame)
+        return NSScreen.screens.max { a, b in
+            a.frame.intersection(cocoaFrame).area < b.frame.intersection(cocoaFrame).area
+        } ?? NSScreen.main
+    }
+
+    /// Converts between top-left (window server / Accessibility) and bottom-left (Cocoa)
+    /// global coordinates; the conversion is its own inverse.
+    static func flipped(_ rect: CGRect) -> CGRect {
+        let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
+        return CGRect(x: rect.minX, y: primaryHeight - rect.maxY, width: rect.width, height: rect.height)
+    }
+
+    /// Places the windows into the layout's slots, in order, on `screen`, then brings them
+    /// forward with slot 1 in front. Windows beyond the slot count are left alone.
+    func tile(_ windows: [OpenWindow], as layout: TileLayout, on screen: NSScreen) async -> String {
+        guard AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary) else {
+            return "Allow Orbit in Privacy & Security › Accessibility, then try again"
+        }
+        let visible = screen.visibleFrame
+        var placed: [OpenWindow] = []
+        var refused: [String] = []
+        for (window, unit) in zip(windows, layout.unitRects) {
+            guard let element = axWindow(for: window) else { refused.append(window.appName); continue }
+            tiledHandles[window.id] = (element, window.pid)
+            let cocoa = CGRect(x: visible.minX + unit.minX * visible.width,
+                               y: visible.maxY - unit.maxY * visible.height,
+                               width: unit.width * visible.width,
+                               height: unit.height * visible.height)
+                .insetBy(dx: Self.tileGap / 2, dy: Self.tileGap / 2)
+            let target = Self.flipped(cocoa).integral
+            if let actual = setFrame(target, of: element, pid: window.pid), !actual.isClose(to: target) {
+                refused.append(window.appName)
+            }
+            AXUIElementPerformAction(element, kAXRaiseAction as CFString)
+            placed.append(window)
+        }
+        // Activate back to front so every tiled app ends up above untiled ones, slot 1 on top.
+        for window in placed.reversed() { _ = await bringForward(window) }
+
+        if placed.isEmpty { return "Couldn't tile those windows" }
+        if let app = refused.first { return "Tiled \(placed.count); \(app) didn't fit its slot" }
+        return "Tiled \(placed.count) window\(placed.count == 1 ? "" : "s")"
+    }
+
+    /// Untile: moves every window in `frames` back to its saved frame (top-left global
+    /// coordinates), through the handle kept when it was tiled, or by looking it up in `current`.
+    func restore(_ frames: [CGWindowID: CGRect], current: [OpenWindow]) -> String {
+        guard AXIsProcessTrusted() else { return "Allow Orbit in Privacy & Security › Accessibility, then try again" }
+        var restored = 0
+        for (id, frame) in frames {
+            let handle = tiledHandles[id] ?? current.first { $0.id == id }.flatMap { window in
+                axWindow(for: window).map { (element: $0, pid: window.pid) }
+            }
+            tiledHandles[id] = nil
+            guard let handle, let actual = setFrame(frame, of: handle.element, pid: handle.pid) else { continue }
+            if actual.origin.isClose(to: frame.origin) { restored += 1 }
+        }
+        if restored == frames.count { return "Restored \(restored) window\(restored == 1 ? "" : "s")" }
+        return restored == 0 ? "Couldn't restore those windows" : "Restored \(restored) of \(frames.count) windows"
+    }
+
+    /// Clean Space: hides every regular app except Orbit and `keeping`. Returns the apps it hid.
+    func hideApps(except keeping: Set<pid_t>) -> [pid_t] {
+        let own = ProcessInfo.processInfo.processIdentifier
+        return NSWorkspace.shared.runningApplications.compactMap { app in
+            guard app.activationPolicy == .regular, !app.isHidden,
+                  app.processIdentifier != own, !keeping.contains(app.processIdentifier),
+                  app.hide() else { return nil }
+            return app.processIdentifier
+        }
+    }
+
+    func unhideApps(_ pids: [pid_t]) {
+        for pid in pids { NSRunningApplication(processIdentifier: pid)?.unhide() }
+    }
+
     /// The window's new frame in top-left global coordinates, or nil to leave it where it is.
     private func targetFrame(for layout: WindowLayout, window: OpenWindow) -> CGRect? {
         guard layout != .front else { return nil }
-        let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
-        // Find the screen holding most of the window (Cocoa coordinates are bottom-left).
-        let cocoaFrame = CGRect(x: window.frame.minX, y: primaryHeight - window.frame.maxY,
-                                width: window.frame.width, height: window.frame.height)
-        let screen = NSScreen.screens.max { a, b in
-            a.frame.intersection(cocoaFrame).area < b.frame.intersection(cocoaFrame).area
-        } ?? NSScreen.main
-        guard let visible = screen?.visibleFrame else { return nil }
+        guard let visible = Self.screen(containing: window.frame)?.visibleFrame else { return nil }
 
         var target: CGRect
         switch layout {
@@ -190,8 +308,7 @@ final class WindowService {
                             height: unit.height * visible.height)
         }
         // Back to top-left coordinates for Accessibility.
-        target.origin.y = primaryHeight - target.maxY
-        return target.integral
+        return Self.flipped(target).integral
     }
 
     /// Moves and resizes the window, then returns the frame the app actually accepted.
