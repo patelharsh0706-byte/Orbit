@@ -8,6 +8,7 @@ import SwiftUI
 /// the keys that work inside it, and the permissions it needs.
 struct SettingsView: View {
     @ObservedObject var shortcuts: ShortcutManager
+    @ObservedObject var updates: Updates
     @State private var isRecording = false
     @State private var monitor: Any?
     @State private var accessibility = AXIsProcessTrusted()
@@ -19,6 +20,19 @@ struct SettingsView: View {
     var body: some View {
         Form {
             header
+
+            Section("How to use") {
+                ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
+                    Label {
+                        Text(step)
+                    } icon: {
+                        Text("\(index + 1)")
+                            .font(.callout.weight(.semibold))
+                            .foregroundStyle(Color.accentColor)
+                            .frame(width: 22) // keeps the steps lined up
+                    }
+                }
+            }
 
             Section("Shortcut") {
                 LabeledContent("Open Orbit") {
@@ -84,9 +98,16 @@ struct SettingsView: View {
                            detail: "Song info for Spotify and Music; macOS asks the first time you open Media",
                            pane: "Privacy_Automation")
             }
+
+            Section("Updates") {
+                Toggle("Check for updates automatically", isOn: $updates.checksAutomatically)
+                Text("Once a day, Orbit asks buildmacapps.com whether a newer version exists. Like any web request, the site sees your IP address and the Orbit version you have. Nothing else is sent.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
         }
         .formStyle(.grouped)
-        .frame(width: 460, height: 640)
+        .frame(width: 460, height: 700)
         .onReceive(permissionCheck) { _ in
             accessibility = AXIsProcessTrusted()
             screenRecording = CGPreflightScreenCaptureAccess()
@@ -101,16 +122,30 @@ struct SettingsView: View {
                 .foregroundStyle(Color.accentColor)
             VStack(alignment: .leading, spacing: 3) {
                 Text("Orbit").font(.title2).fontWeight(.bold)
-                Text("Press \(shortcuts.combo.displayString) anywhere. The ring opens at your pointer: point at a segment and click, or keep holding \(holdKeys) and tap \(shortcuts.combo.keyLabel).")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 10) {
+                    Text("v\(updates.version)")
+                        .font(.callout.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                    Button("Check for Updates…") { updates.checkNow() }
+                        .controlSize(.small)
+                        .disabled(!updates.canCheck)
+                }
             }
         }
         .padding(.vertical, 4)
     }
 
     private var holdKeys: String { shortcuts.combo.modifierSymbols }
+
+    // Harsh's wording; the shortcut follows whatever is set above.
+    private var steps: [String] {
+        [
+            "Press \(shortcuts.combo.displayString) anywhere.",
+            "The ring opens.",
+            "Set your pointer and point at the segment.",
+            "Click.",
+        ]
+    }
 
     private var keys: [(keys: String, action: String)] {
         let combo = shortcuts.combo

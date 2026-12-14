@@ -81,10 +81,13 @@ final class RadialMenuController {
     /// Trackpad pixels that count as one scroll step.
     private let trackpadStep: CGFloat = 24
 
-    init(state: AppState, service: SystemControlService, shortcuts: ShortcutManager) {
+    private let updates: Updates
+
+    init(state: AppState, service: SystemControlService, shortcuts: ShortcutManager, updates: Updates) {
         self.state = state
         self.service = service
         self.shortcuts = shortcuts
+        self.updates = updates
     }
 
     // MARK: - Presentation
@@ -166,6 +169,32 @@ final class RadialMenuController {
         }
     }
 
+    #if DEBUG
+    /// Writes pictures of the Settings window: the top, and scrolled to the bottom.
+    func renderSettings(to directory: URL) async {
+        showSettings()
+        try? await Task.sleep(for: .seconds(0.8))
+        guard let view = settingsWindow?.contentView else { return }
+        func save(_ name: String) {
+            view.layoutSubtreeIfNeeded()
+            guard let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+            view.cacheDisplay(in: view.bounds, to: bitmap)
+            try? bitmap.representation(using: .png, properties: [:])?.write(to: directory.appendingPathComponent("\(name).png"))
+        }
+        save("settings-top")
+        func scrollViews(in view: NSView) -> [NSScrollView] {
+            (view as? NSScrollView).map { [$0] } ?? view.subviews.flatMap(scrollViews)
+        }
+        for scroll in scrollViews(in: view) {
+            if let doc = scroll.documentView {
+                doc.scroll(NSPoint(x: 0, y: doc.isFlipped ? doc.bounds.height : 0))
+            }
+        }
+        try? await Task.sleep(for: .seconds(0.5))
+        save("settings-bottom")
+    }
+    #endif
+
     func showSettings() {
         if settingsWindow == nil {
             let window = NSWindow(
@@ -176,7 +205,7 @@ final class RadialMenuController {
             )
             window.title = "Orbit Settings"
             window.isReleasedWhenClosed = false
-            window.contentView = NSHostingView(rootView: SettingsView(shortcuts: shortcuts))
+            window.contentView = NSHostingView(rootView: SettingsView(shortcuts: shortcuts, updates: updates))
             window.center()
             settingsWindow = window
         }

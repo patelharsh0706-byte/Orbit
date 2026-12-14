@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Keys Xcode can't generate on its own; merged into the generated Info.plist.
+  Sparkle (auto-updates): where to look for new versions, and the public half of the
+  update signing key. The private half stays in the login Keychain; see scripts/release.sh.
+-->
+<plist version="1.0">
+<dict>
+	<key>SUFeedURL</key>
+	<string>$(ORBIT_FEED_URL)</string>
+	<key>SUPublicEDKey</key>
+	<string>OTCQDMk5fVXFNNXrriWAdvgDYcL3Nnf7ZbdK0WKJd/8=</string>
+	<key>SUEnableSystemProfiling</key>
+	<false/>
+	<key>SUScheduledCheckInterval</key>
+	<integer>86400</integer>
+</dict>
+</plist>

@@ -9,6 +9,8 @@
 # and a notarytool keychain profile, made once with
 #   xcrun notarytool store-credentials orbit-notary
 # NOTARY_PROFILE picks another profile; NOTARIZE=0 skips notarizing for a quick local dmg.
+# BUILD_NUMBER, VERSION and FEED_URL override the project's build number, version and update
+# feed for this build (scripts/release.sh sets them).
 set -euo pipefail
 
 root=${0:A:h:h}
@@ -31,12 +33,29 @@ xcodebuild -project Orbit.xcodeproj -scheme Orbit -configuration Release \
   CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="$identity" ENABLE_HARDENED_RUNTIME=YES \
   CODE_SIGN_ENTITLEMENTS="$root/scripts/Orbit-DevID.entitlements" \
   CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO OTHER_CODE_SIGN_FLAGS=--timestamp \
+  ${BUILD_NUMBER:+CURRENT_PROJECT_VERSION=$BUILD_NUMBER} ${VERSION:+MARKETING_VERSION=$VERSION} \
+  ${FEED_URL:+ORBIT_FEED_URL=$FEED_URL} \
   build -quiet
 
 app="$build/DerivedData/Build/Products/Release/Orbit.app"
-codesign --verify --strict "$app"
+
+# Sparkle's helpers (installer, downloader, Autoupdate, Updater.app) arrive signed by Sparkle, and
+# Xcode doesn't re-sign them. Notarization needs every binary signed with our Developer ID, the
+# hardened runtime and a timestamp, so re-sign them inside-out, then the framework, then the app.
+sparkle="$app/Contents/Frameworks/Sparkle.framework"
+if [[ -d $sparkle ]]; then
+  sign() { codesign --force --sign "$identity" --options runtime --timestamp "$@"; }
+  sign "$sparkle/Versions/B/XPCServices/Installer.xpc"
+  sign --preserve-metadata=entitlements "$sparkle/Versions/B/XPCServices/Downloader.xpc"
+  sign "$sparkle/Versions/B/Autoupdate"
+  sign "$sparkle/Versions/B/Updater.app"
+  sign "$sparkle"
+  sign --entitlements "$root/scripts/Orbit-DevID.entitlements" "$app"
+fi
+codesign --verify --strict --deep "$app"
 version=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" "$app/Contents/Info.plist")
-dmg="$build/Orbit-$version.dmg"
+build_number=$(/usr/libexec/PlistBuddy -c "Print CFBundleVersion" "$app/Contents/Info.plist")
+dmg="$build/Orbit-v$version-$build_number.dmg"
 
 # Window background, sharp on Retina: 1x and 2x combined into one tiff.
 mkdir -p "$assets"
