@@ -169,6 +169,7 @@ struct SettingsView: View {
         case .media: "Play, pause and skip in Spotify, Music or any player."
         case .windows: "Switch to any open window, or snap it to a half."
         case .tile: "Arrange this screen in columns or a grid. Untile puts it back."
+        case .transit: "Every window fills the screen in one line. ⌥S or a two-finger swipe brings the next."
         case .settings: "Jump to a System Settings pane. Type to filter."
         }
     }

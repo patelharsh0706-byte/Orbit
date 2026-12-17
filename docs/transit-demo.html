@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orbit Transit demo</title>
+<meta name="claude:search" content="An animated walkthrough and interactive mock-up of Transit, a feature for a macOS radial menu app: open the ring, pick Transit, and every window fills the screen in one line; a two-finger swipe or Option-S slides to the next app while an icon strip at the bottom slides along. Plays on a simulated Mac desktop with a dark radial menu, a trackpad and keycaps, followed by a hands-on version to swipe through yourself. Similar to swiping between full-screen apps or a scrolling window manager.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--ink:light-dark(#0b0c0e,#ececee);--mute:light-dark(#5b5f66,#9a9ea6);--line:light-dark(#cfd1d5,#2a2c30);--card:light-dark(#f6f6f7,#1c1d20);--acc:#ff4f00}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Geist,system-ui,-apple-system,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(24px,4vw,56px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(32px,5vw,50px);line-height:1.05;font-weight:700;margin:0 0 10px;letter-spacing:-.02em}
+h2{font-size:clamp(24px,3vw,32px);line-height:1.1;margin:0 0 12px;font-weight:700}
+h3{font-size:17px;margin:0 0 4px}
+p{margin:0 0 12px;max-width:68ch}
+.lead{color:var(--mute);font-size:17px}
+.read{display:flex;flex-wrap:wrap;gap:8px 22px;align-items:baseline;margin:18px 0 10px}
+.read b{font-size:clamp(22px,3vw,30px);font-weight:500}
+.read span{color:var(--mute);font-size:14px}
+.log{color:var(--mute);font-size:14px;min-height:22px}
+.log em{color:var(--acc);font-style:normal}
+.mac{background:#0b0c0e;border-radius:18px;padding:clamp(8px,1.2vw,14px);box-shadow:0 30px 60px -30px #0008}
+.scr{position:relative;aspect-ratio:16/10;border-radius:8px;overflow:hidden;background:linear-gradient(160deg,#2c3644,#55667a 60%,#c9a98a);outline:none}
+#scr{touch-action:pan-y;cursor:grab}
+#scr:focus-visible{box-shadow:0 0 0 3px var(--acc)}
+#scr.drag{cursor:grabbing}
+.mb{position:absolute;inset:0 0 auto;height:3.2%;background:#ffffff2e;display:flex;align-items:center;gap:2%;padding:0 1.5%;color:#fff;font-size:clamp(9px,1.1vw,12px);z-index:50}
+.mb .r{margin-left:auto;display:flex;gap:10px;align-items:center}
+.pill{background:var(--acc);color:#fff;border-radius:4px;padding:0 6px;font-weight:500;transition:opacity .3s}
+.pill.off{background:#ffffff40}
+.pill.hide{opacity:0}
+.w{position:absolute;border-radius:8px;background:#fbfbfc;overflow:hidden;box-shadow:0 10px 30px -8px #0009,0 0 0 .5px #0004;transition:left .45s cubic-bezier(.2,.8,.2,1),top .45s cubic-bezier(.2,.8,.2,1),width .45s cubic-bezier(.2,.8,.2,1),height .45s cubic-bezier(.2,.8,.2,1),opacity .3s}
+.w.dark{background:#1e1f24}
+.w.f{box-shadow:0 0 0 2px var(--acc),0 18px 40px -10px #000b}
+.w .tb{height:clamp(14px,2.4vw,24px);display:flex;align-items:center;gap:4px;padding:0 8px;background:#ececef;font-size:clamp(8px,1vw,12px);color:#333;white-space:nowrap}
+.w.dark .tb{background:#2b2c31;color:#ccc}
+.w .tb i{width:clamp(5px,.8vw,9px);aspect-ratio:1;border-radius:50%;background:#c9c9cd;flex:none}
+.w.a .tb i:nth-child(1){background:#ff5f57}.w.a .tb i:nth-child(2){background:#febc2e}.w.a .tb i:nth-child(3){background:#28c840}
+.w .tb b{font-weight:500;margin-left:6px;overflow:hidden;text-overflow:ellipsis}
+.w .bd{position:absolute;inset:clamp(14px,2.4vw,24px) 0 0 0;padding:5% 6%}
+.ln{height:clamp(3px,.6vw,7px);border-radius:3px;background:#d9dbe0;margin-bottom:4%}
+.dark .ln{background:#3c4350}.dark .ln.g{background:#3f7d52}
+.blk{border-radius:5px;height:34%;margin-bottom:4%}
+.num{position:absolute;right:8px;bottom:6px;font-size:clamp(9px,1.2vw,13px);color:#999;font-weight:500}
+.dlg{position:absolute;z-index:40;background:#f4f4f6;border-radius:10px;box-shadow:0 20px 50px #000a;padding:1.4% 1.8%;font-size:clamp(9px,1.1vw,13px);color:#222;width:28%;transition:opacity .2s}
+.dlg div{display:flex;gap:6px;justify-content:flex-end;margin-top:8px}
+.dlg span{background:#ddd;border-radius:5px;padding:1px 8px}.dlg span:last-child{background:#2f7bf6;color:#fff}
+.hint{position:absolute;left:50%;top:9%;transform:translateX(-50%);background:#000b;color:#fff;border-radius:20px;padding:3px 12px;font-size:clamp(9px,1.1vw,13px);z-index:60;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .25s}
+.hint.s{opacity:1}
+.nt .w{transition:none}
+/* ring */
+.ring{position:absolute;left:50%;top:52%;width:38%;aspect-ratio:1;transform:translate(-50%,-50%) scale(.6);opacity:0;transition:transform .28s cubic-bezier(.2,.9,.3,1.15),opacity .2s;z-index:70;pointer-events:none}
+.ring.s{transform:translate(-50%,-50%) scale(1);opacity:1}
+.ring svg{width:100%;height:100%;display:block;overflow:visible}
+.seg{fill:#ffffff0a;stroke:#ffffff12;stroke-width:1;transition:fill .15s}
+.seg.on{fill:#0a84ffd9;stroke:#ffffff59}
+.ring .ic{stroke:#ffffffbf;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ring .on+.ic{stroke:#fff}
+.ring text{font:500 10px Geist,system-ui,sans-serif;fill:#ffffffbf;text-anchor:middle}
+.ring text.c1{font-size:15px;font-weight:700;fill:#fff}
+.ring text.c2{font-size:10px;fill:#ffffffa6}
+.cur{position:absolute;width:2.6%;min-width:13px;z-index:80;transition:left .7s cubic-bezier(.3,.7,.2,1),top .7s cubic-bezier(.3,.7,.2,1),transform .1s;pointer-events:none;transform-origin:0 0}
+.cur.clk{transform:scale(.8)}
+.cur svg{display:block;width:100%}
+.key{position:absolute;left:50%;top:9%;transform:translateX(-50%);background:#000d;color:#fff;border:1px solid #fff3;border-radius:10px;padding:.35em .9em;font-size:clamp(13px,2vw,22px);font-weight:500;z-index:90;opacity:0;transition:opacity .2s;white-space:nowrap}
+.key.s{opacity:1}
+.tp{position:absolute;right:4%;bottom:6%;width:19%;aspect-ratio:1.45;border-radius:9%;background:linear-gradient(160deg,#e4e5e9,#c9cbd1);border:1px solid #fff9;box-shadow:0 10px 30px #0006;z-index:90;opacity:0;transition:opacity .25s}
+.tp.s{opacity:1}
+.tp i{position:absolute;width:12%;aspect-ratio:1;border-radius:50%;background:#ff4f00d0;left:64%;top:34%}
+.tp i+i{top:56%;left:66%}
+.tp.go i{left:18%;transition:left .85s cubic-bezier(.3,.6,.2,1)}
+.tp.go i+i{left:20%}
+.tp b{position:absolute;left:0;right:0;bottom:-1.6em;text-align:center;color:#fff;font:500 clamp(9px,1.1vw,12px) Geist,sans-serif}
+.steps{display:flex;flex-wrap:wrap;gap:6px 22px;list-style:none;padding:0;margin:16px 0 6px}
+.steps li{color:var(--mute);font-size:15px;padding-left:16px;position:relative;transition:color .2s}
+.steps li::before{content:'';position:absolute;left:0;top:.5em;width:8px;height:8px;border-radius:50%;background:var(--line)}
+.steps li.on{color:var(--ink);font-weight:500}.steps li.on::before{background:var(--acc)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.bar{position:absolute;left:50%;bottom:4.5%;transform:translateX(-50%);z-index:85;background:#17181ceb;border:1px solid #ffffff24;border-radius:16px;overflow:hidden;opacity:0;transition:opacity .25s;pointer-events:none;box-shadow:0 12px 30px #0008}
+.bar.s{opacity:1}
+.bar .tr{position:absolute;left:0;top:0;transition:transform .45s cubic-bezier(.2,.8,.2,1)}
+.bar .ai{position:absolute;border-radius:24%;display:grid;place-items:center;color:#fff;font-weight:700;box-shadow:inset 0 0 0 1px #ffffff26;transition:transform .45s cubic-bezier(.2,.8,.2,1),opacity .45s}
+.bar .ai.cur{box-shadow:inset 0 0 0 1px #ffffff40,0 0 0 2px #fff}
+.bar .nm{position:absolute;left:0;right:0;text-align:center;color:#fff;font-weight:500;white-space:nowrap}
+.nt .bar .tr,.nt .bar .ai{transition:none}
+.pn{position:absolute;top:3.8%;right:1%;width:min(48%,340px);z-index:95;background:#f3f5f9f7;color:#1b1c20;border-radius:12px;box-shadow:0 18px 50px #000a,0 0 0 .5px #0003;padding:12px;font-size:clamp(10px,1.35vw,13px);line-height:1.35;display:none;max-height:94%;overflow:auto;cursor:default}
+.pn.s{display:block}
+.pn h4{margin:0;font-size:1.25em}
+.pn .sub{color:#666}
+.pn .hd{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.pn .lb{color:#666;margin:11px 0 5px}
+.pn .row{display:flex;gap:6px}
+.pn button{min-height:0;height:auto;padding:5px 6px;border-radius:8px;border:1.5px solid transparent;background:#e2e5ea;color:#1b1c20;font-size:1em;display:block;text-align:center;line-height:1.25}
+.pn button:hover{border-color:#0a84ff66}
+.pn .ch{flex:1 1 0}
+.pn .ch b{display:block;font-size:1.3em}
+.pn .ch.on{background:#0a84ff;color:#fff}
+.pn .tl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.pn .t{position:relative;padding:8px 3px 5px}
+.pn .t.on{background:#dbe9ff;border-color:#0a84ff}
+.pn .t i{display:grid;place-items:center;width:2.2em;height:2.2em;margin:0 auto 3px;border-radius:24%;color:#fff;font-style:normal;font-weight:700}
+.pn .t span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pn .x{cursor:pointer;position:absolute;top:1px;right:1px;padding:0 5px;background:none;color:#888;font-size:1.15em;border:0}
+.pn .ad{border:1.5px dashed #9aa0ab;background:none;color:#444}
+.pn .sw{width:2.9em;height:1.65em;border-radius:1em;background:#c7cad1;position:relative;padding:0;border:0;flex:none}
+.pn .sw::after{content:'';position:absolute;top:.17em;left:.17em;width:1.3em;height:1.3em;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0004;transition:left .2s}
+.pn .sw.on{background:#34c759}.pn .sw.on::after{left:1.42em}
+.pn .ft{margin-top:11px;color:#777;font-size:.92em}
+.pn .dn{width:100%;margin-top:6px;background:#0a84ff;color:#fff}
+.mbi{min-height:0;height:1.45em;padding:0 6px;border:0;border-radius:4px;background:#ffffff38;color:#fff;font:inherit;font-weight:500;display:inline-flex;gap:4px;align-items:center;cursor:pointer}
+.mbi.on{background:#0a84ff}
+.mbi svg{height:1em}
+.bar .ai sup,.pn .t i sup{position:absolute;right:-14%;top:-14%;width:46%;height:46%;border-radius:50%;background:#fff;color:#111;font-size:.5em;display:grid;place-items:center;line-height:1;box-shadow:0 1px 3px #0005}
+.pn .t i{position:relative}
+.tour{position:absolute;inset:0;z-index:98;background:#0007;display:grid;place-items:center;cursor:default}
+.tour[hidden]{display:none}
+.tc{width:min(64%,380px);background:#f5f6f8;color:#1b1c20;border-radius:14px;padding:14px 16px;box-shadow:0 20px 60px #000a;font-size:clamp(10px,1.4vw,14px);line-height:1.4;text-align:center}
+.tc h4{margin:10px 0 4px;font-size:1.3em}
+.tc p{margin:0 auto 8px;color:#555;max-width:none}
+.tc .art{height:5.6em;display:grid;place-items:center;background:#e4e7ec;border-radius:10px}
+.tpx{position:relative;width:7em;height:4.4em;border-radius:.7em;background:linear-gradient(160deg,#fff,#d4d6dc);border:1px solid #c5c8cf}
+.tpx i{position:absolute;width:.8em;height:.8em;border-radius:50%;background:#ff4f00;top:1.3em;left:62%;animation:swp 1.6s infinite}
+.tpx i+i{top:2.4em}
+@keyframes swp{0%,12%{left:62%;opacity:0}22%{opacity:1}70%{left:18%;opacity:1}85%,100%{left:18%;opacity:0}}
+.kx{display:flex;gap:.4em}
+.kx span{min-width:2.3em;height:2.3em;display:grid;place-items:center;background:#fff;border:1px solid #c5c8cf;border-bottom-width:3px;border-radius:.5em;font-weight:600;font-size:1.2em}
+.mx{background:#0a84ff;color:#fff;border-radius:6px;padding:.3em .8em;font-weight:500}
+.tc .dt{display:flex;gap:5px;justify-content:center;margin:4px 0 10px}
+.tc .dt i{width:6px;height:6px;border-radius:50%;background:#c5c8cf}
+.tc .dt i.on{background:#0a84ff}
+.tc .bt{display:flex;justify-content:space-between;gap:8px}
+.tc button{min-height:0;padding:6px 12px;font-size:1em;border-radius:8px;border:0;background:#e2e5ea;color:#1b1c20}
+.tc button.go{background:#0a84ff;color:#fff}
+.tc .fn{color:#888;font-size:.85em;margin-top:8px}
+@media (prefers-reduced-motion:reduce){.tpx i{animation:none;left:40%}}
+/* controls */
+.dots{display:flex;gap:6px;justify-content:center;margin-top:12px;flex-wrap:wrap}
+.dots button{min-height:30px;height:30px;padding:0 10px;border-radius:15px;background:#ffffff14;border:0;color:#c9ccd2;font-size:13px}
+.dots button.f{background:var(--acc);color:#fff}
+.cap{color:#9a9ea6;font-size:13px;margin-top:8px;text-align:center}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+button{font:inherit;font-size:15px;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:8px}
+button:hover{border-color:var(--ink)}
+button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button:disabled{opacity:.4;cursor:default}
+button.p{background:var(--acc);border-color:var(--acc);color:#fff}
+kbd{font:500 12px Geist,sans-serif;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:0 5px;color:var(--mute)}
+button.p kbd{color:#fff;border-color:#fff8}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:28px}
+.st{border-top:2px solid var(--ink);padding-top:12px}
+.st p{color:var(--mute);font-size:15px}
+.keys{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:4px 32px}
+.keys div{display:flex;justify-content:space-between;gap:14px;padding:9px 0;border-bottom:1px solid var(--line);font-size:15px}
+.keys div b{font-weight:500;white-space:nowrap}
+.dec{background:var(--ink);color:var(--bg)}
+.dec .st{border-color:var(--acc)}
+.dec .st p{color:inherit;opacity:.78}
+.tag{display:inline-block;background:var(--acc);color:#fff;border-radius:4px;font-size:13px;padding:0 6px;margin-left:6px;font-weight:500;vertical-align:middle}
+.tag.ok{background:transparent;border:1px solid currentColor;color:inherit}
+.note{font-size:13px;color:var(--mute);margin-top:14px}
+@media (prefers-reduced-motion:reduce){.w,.dlg,.hint,.ring,.cur,.tp i,.key{transition:none!important}}
+</style>
+</head>
+<body>
+<section class="band"><div class="wrap">
+  <h1>Transit: one app per screen, swipe to the next</h1>
+  <p class="lead">Pick Transit in Orbit's ring and every window fills the screen, lined up left to right. Swipe with two fingers or press ⌥S and the next app slides in, ready to use.</p>
+
+  <div class="mac">
+    <div class="scr" id="an" aria-label="Animation: opening Orbit, choosing Transit, swiping between apps and turning it off">
+      <div class="mb"><b id="amb">Safari</b><span>Orbit</span><div class="r"><span class="pill hide" id="apill">Transit</span><span>Wed 10:42</span></div></div>
+      <div class="ring" id="ring"></div>
+      <div class="cur" id="cur"><svg viewBox="0 0 16 22"><path d="M1.5 1.5v16.5l4.3-3.9 2.9 6.4 2.7-1.2-2.9-6.3h5.9z" fill="#111" stroke="#fff" stroke-width="1.3" stroke-linejoin="round"/></svg></div>
+      <div class="key" id="key"></div>
+      <div class="tp" id="tp"><i></i><i></i><b>Two fingers, sideways</b></div>
+    </div>
+  </div>
+  <div class="row">
+    <ol class="steps" id="steps">
+      <li>Open Orbit with ⌥Space</li>
+      <li>Click Transit</li>
+      <li>Swipe to the next app</li>
+      <li>Or press ⌥S</li>
+      <li>Click Transit again to stop</li>
+    </ol>
+    <button id="play">Replay</button>
+  </div>
+  <p class="log" id="alog"></p>
+</div></section>
+
+<section class="band" style="border-top:1px solid var(--line)"><div class="wrap">
+  <h2>Try it yourself</h2>
+  <p class="lead">Transit starts off here, with five windows open, two of them Safari. Turn it on to see the first-time tour, then swipe, press ⌥S, or click <b>Transit</b> in the menu bar to manage lines.</p>
+  <div class="read"><b id="rd">Safari</b><span id="rs"></span></div>
+  <div class="mac">
+    <div class="scr" id="scr" tabindex="0" aria-label="Simulated Mac screen. Swipe sideways or use the arrow keys to move between apps.">
+      <div class="mb"><b></b><span>Orbit</span><div class="r"><button class="mbi on" id="mbi" aria-label="Transit menu"></button><span>Wed 10:42</span></div></div>
+      <div class="pn" id="pn"></div>
+      <div class="tour" id="tour" hidden></div>
+      <div class="dlg" id="dlg" style="opacity:0;pointer-events:none"><b>Save changes?</b><br>Dialogs and sheets float above the app; they never take a screen of their own.<div><span>Cancel</span><span>Save</span></div></div>
+      <div class="hint" id="hint"></div>
+    </div>
+    <div class="cap">The icon strip at the bottom shows up while you switch, so you can see which app is coming.</div>
+  </div>
+  <p class="log" id="log"></p>
+
+  <div class="ctl">
+    <button id="bL" aria-label="Previous app">← Previous <kbd>⌥⇧S</kbd></button>
+    <button id="bR" aria-label="Next app" class="p">Next app <kbd>⌥S</kbd></button>
+    <button id="bN">Open a window <kbd>N</kbd></button>
+    <button id="bW">Close this window <kbd>W</kbd></button>
+    <button id="bD">Show a dialog</button>
+    <button id="bT" class="p">Turn Transit on</button>
+    <button id="bTour">Show the tour again</button>
+  </div>
+  <p class="note">A mock-up with sample apps. After the last app, ⌥S goes back to the first.</p>
+</div></section>
+
+<section class="band" style="border-top:1px solid var(--line)"><div class="wrap">
+  <h2>What happens, step by step</h2>
+  <div class="grid">
+    <div class="st"><h3>Open Orbit, click Transit</h3><p>A new segment in the ring, between Window Tile and Settings. No setup: every open window joins line 1, most recently used first, and fills the screen (above the Dock, below the menu bar).</p></div>
+    <div class="st"><h3>A short tour, once</h3><p>The first time, three cards show the two-finger swipe, ⌥S, and the menu bar item. Skip any time; Settings can show it again.</p></div>
+    <div class="st"><h3>Same app, two windows</h3><p>Each window is its own stop in the line. The strip and the menu show a number badge and the window's title, like "Safari · Docs" and "Safari · GitHub".</p></div>
+    <div class="st"><h3>Swipe to the next app</h3><p>Two fingers sideways: the line follows your fingers and settles on the next app. An icon strip at the bottom slides along, so you see which app is coming. Up-and-down scrolling still goes to the app.</p></div>
+    <div class="st"><h3>⌥S: next app</h3><p>Each press slides the next app in. After the last one it goes round to the first, so one key reaches everything.</p></div>
+    <div class="st"><h3>Use the app right away</h3><p>The app you land on is in front and active. Type, click and scroll as normal.</p></div>
+    <div class="st"><h3>New windows slot in</h3><p>A window you open becomes the next screen. Closing one brings the next app in. Dialogs and fixed-size windows float on top.</p></div>
+    <div class="st"><h3>Click it again: back to normal</h3><p>Every window returns to the place and size it had. If Orbit quits or crashes, the saved places are used on the next launch.</p></div>
+  </div>
+</div></section>
+
+<section class="band" style="border-top:1px solid var(--line)"><div class="wrap">
+  <h2>Controls</h2>
+  <div class="keys">
+    <div><span>Transit on / off</span><b>⌥Space › Transit</b></div>
+    <div><span>Next app (goes round after the last)</span><b>⌥S</b></div>
+    <div><span>Previous app</span><b>⌥⇧S (proposed)</b></div>
+    <div><span>Next / previous app</span><b>Two-finger swipe</b></div>
+  </div>
+</div></section>
+
+<section class="band dec"><div class="wrap">
+  <h2>Decided, and what's left</h2>
+  <div class="grid">
+    <div class="st"><h3>No setup, a short tour, same-app badges <span class="tag ok">Decided</span></h3><p>All three are in the demo above. Hold ⌥ and tap S to pick from the strip: later, if needed.</p></div>
+    <div class="st"><h3>Name: Transit <span class="tag ok">Decided</span></h3><p>Like a planet crossing its star, each app crosses your screen. Check: a public-transport app is also called Transit.</p></div>
+    <div class="st"><h3>Every window fills the screen <span class="tag ok">Decided</span></h3><p>One app at a time, no column widths to manage.</p></div>
+    <div class="st"><h3>⌥S and two-finger swipe <span class="tag ok">Decided</span></h3><p>Catch: ⌥S types ß, and sideways two-finger scrolling in apps (and Safari's back swipe) stops while Transit is on.</p></div>
+    <div class="st"><h3>Lines in the menu bar <span class="tag">You</span></h3><p>Shown: Transit gets a menu bar item (app 2 of 4) with an on/off switch, up to 4 lines, and per line the apps in swipe order: click to jump, × to take one out, + to add an open window. Open: how many lines, and whether swiping moves between lines too.</p></div>
+    <div class="st"><h3>New windows <span class="tag">You</span></h3><p>Shown: a window you open joins the line you're in. Or it waits under Add app until you pick it, so only apps you chose are in a line.</p></div>
+    <div class="st"><h3>Icon strip while switching <span class="tag">You</span></h3><p>Shown (⚠ my default): it appears at the bottom while you swipe or press ⌥S, slides with the windows, and fades a second later. Or keep it always visible, which covers the bottom of every app.</p></div>
+    <div class="st"><h3>Turning it on and off <span class="tag">You</span></h3><p>Shown: click the ring segment. Proposed by me: ⌥⇧S for previous, ⌥S going round after the last app.</p></div>
+  </div>
+</div></section>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const scr=$('scr'),log=$('log'),hint=$('hint'),dlg=$('dlg');
+const apps=[
+ {a:'Safari',t:'Docs — Orbit',k:'web'},
+ {a:'Terminal',t:'zsh — orbitapp',k:'term'},
+ {a:'Safari',t:'GitHub — Pull requests',k:'web'},
+ {a:'Notes',t:'Release notes v0.2',k:'note'},
+ {a:'Mail',t:'Inbox',k:'mail'},
+ {a:'Xcode',t:'WindowService.swift',k:'code'},
+ {a:'Music',t:'Now playing',k:'music'},
+ {a:'Figma',t:'Ring icons',k:'web'},
+ {a:'Messages',t:'Team',k:'note'},
+ {a:'Calendar',t:'December',k:'mail'}];
+const body=k=>{
+ if(k==='term')return '<div class="ln g" style="width:30%"></div><div class="ln" style="width:65%"></div><div class="ln" style="width:50%"></div><div class="ln g" style="width:24%"></div><div class="ln" style="width:70%"></div><div class="ln" style="width:44%"></div>';
+ if(k==='code')return '<div class="ln" style="width:24%"></div><div class="ln" style="width:60%;margin-left:6%"></div><div class="ln" style="width:45%;margin-left:6%"></div><div class="ln" style="width:52%;margin-left:12%"></div><div class="ln" style="width:38%;margin-left:12%"></div><div class="ln" style="width:16%"></div>';
+ if(k==='music')return '<div class="blk" style="background:linear-gradient(135deg,#fa3c5a,#ff9f0a);width:30%;height:48%"></div><div class="ln" style="width:34%"></div><div class="ln" style="width:20%"></div>';
+ if(k==='web')return '<div class="blk" style="background:#e6eefc"></div><div class="ln" style="width:80%"></div><div class="ln" style="width:66%"></div><div class="ln" style="width:74%"></div>';
+ return '<div class="ln" style="width:40%;height:9%;background:#c4c7cd"></div><div class="ln" style="width:85%"></div><div class="ln" style="width:78%"></div><div class="ln" style="width:82%"></div><div class="ln" style="width:46%"></div>';
+};
+const winEl=(w,host)=>{const el=document.createElement('div');el.className='w'+(w.k==='term'||w.k==='code'?' dark':'');
+ el.innerHTML='<div class="tb"><i></i><i></i><i></i><b></b></div><div class="bd">'+body(w.k)+'</div><div class="num"></div>';
+ el.querySelector('b').textContent=w.a+' — '+w.t;host.appendChild(el);return el};
+const geo=el=>{const W=el.clientWidth,H=el.clientHeight,g=Math.max(4,W*.006),top=H*.032+g;return{W,H,g,top,h:H-top-g,ww:W-2*g}};
+const put=(el,x,y,w,h)=>{el.style.left=x+'px';el.style.top=y+'px';el.style.width=w+'px';el.style.height=h+'px'};
+const icol={Safari:'linear-gradient(160deg,#4fb3ff,#1269e0)',Terminal:'linear-gradient(160deg,#3a3b40,#121316)',Notes:'linear-gradient(160deg,#ffe07a,#f2b925)',Xcode:'linear-gradient(160deg,#5c8dff,#1d48c9)',Mail:'linear-gradient(160deg,#6ab8ff,#1f6ff0)',Music:'linear-gradient(160deg,#ff6b81,#e0193d)',Figma:'linear-gradient(160deg,#3b3b3b,#111)',Messages:'linear-gradient(160deg,#6be37f,#22a83c)',Calendar:'linear-gradient(160deg,#ff6a5f,#d9261b)'};
+const lab=(list,w)=>{const same=list.filter(x=>x.a===w.a);return same.length>1?{n:w.a+' · '+w.t.split(' — ')[0],b:same.indexOf(w)+1}:{n:w.a,b:0}};
+const badge=b=>b?'<sup>'+b+'</sup>':'';
+const mkBar=host=>{const b=document.createElement('div');b.className='bar';b.innerHTML='<div class="tr"></div><div class="nm"></div>';host.appendChild(b);
+ const tr=b.firstChild,nm=b.lastChild;let sig='',ht;
+ return{hide(){b.classList.remove('s')},set(list,x,show){
+  const d=geo(host),z=Math.max(22,d.W*.048),gap=z*.5,p=z+gap,bw=p*5+gap,top=z*.32;
+  b.style.width=bw+'px';b.style.height=(z*2.15)+'px';
+  const k=list.map(a=>a.id??a.a).join();
+  if(k!==sig){sig=k;tr.innerHTML=list.map(()=>'<div class="ai"></div>').join('');[...tr.children].forEach((e,i)=>{e.innerHTML=list[i].a[0]+badge(lab(list,list[i]).b);e.style.background=icol[list[i].a]||'#555'})}
+  const c=Math.max(0,Math.min(list.length-1,Math.round(x)));
+  [...tr.children].forEach((e,i)=>{const dd=Math.abs(i-x);e.style.left=(gap+i*p)+'px';e.style.top=top+'px';e.style.width=e.style.height=z+'px';e.style.fontSize=(z*.46)+'px';
+   e.style.transform='scale('+(1+.26*Math.max(0,1-dd))+')';e.style.opacity=Math.max(.3,1-.28*dd);e.classList.toggle('cur',i===c)});
+  tr.style.transform='translateX('+(bw/2-(gap+x*p+z/2))+'px)';
+  nm.style.top=(top+z*1.2)+'px';nm.style.lineHeight='1.3';nm.style.fontSize=Math.max(9,z*.27)+'px';nm.textContent=list[c]?lab(list,list[c]).n:'';
+  if(show){b.classList.add('s');clearTimeout(ht);ht=setTimeout(()=>b.classList.remove('s'),1400)}}}};
+
+/* ---------- animation ---------- */
+const an=$('an'),ring=$('ring'),cur=$('cur'),key=$('key'),tp=$('tp'),alog=$('alog'),apill=$('apill'),amb=$('amb');
+const segs=[['Volume','vol'],['Brightness','sun'],['Apps','grid'],['Media','media'],['Windows','win'],['Window Tile','tile'],['Transit','swt'],['Settings','gear']];
+const ST=6;
+const icons={
+ vol:'<path d="M3 9h4l5-4v14l-5-4H3z"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/>',
+ sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/>',
+ grid:'<rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/>',
+ media:'<path d="M3 6l8 6-8 6z"/><path d="M15 6v12M20 6v12"/>',
+ win:'<rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="M2.5 8.5h19"/>',
+ tile:'<rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="M8.8 4v16M15.2 4v16"/>',
+ swt:'<rect x="2" y="6" width="13" height="12" rx="2"/><path d="M15 9h4.5a2 2 0 0 1 2 2v0M15 15h2"/><path d="M18 12h5M20.5 9.5 23 12l-2.5 2.5"/>',
+ gear:'<circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>'};
+const P=(r,a)=>{const t=a*Math.PI/180;return (r*Math.cos(t)).toFixed(2)+' '+(r*Math.sin(t)).toFixed(2)};
+const ringSVG=()=>{const sw=360/segs.length,R1=150,R0=64;let s='<svg viewBox="-172 -172 344 344"><circle r="150" fill="#1b1c21" fill-opacity=".93" stroke="#ffffff24"/><circle r="61" fill="#000" fill-opacity=".35" stroke="#ffffff1a"/>';
+ segs.forEach(([t,ic],i)=>{const c=-90+i*sw,a0=c-sw/2+1.5,a1=c+sw/2-1.5,ir=107,x=ir*Math.cos(c*Math.PI/180),y=ir*Math.sin(c*Math.PI/180);
+  s+='<path class="seg" id="sg'+i+'" d="M'+P(R1,a0)+' A150 150 0 0 1 '+P(R1,a1)+' L'+P(R0,a1)+' A64 64 0 0 0 '+P(R0,a0)+' Z"/>';
+  s+='<g class="ic" transform="translate('+x.toFixed(1)+' '+(y-7).toFixed(1)+') scale(.92) translate(-12 -12)">'+icons[ic]+'</g>';
+  s+='<text x="'+x.toFixed(1)+'" y="'+(y+19).toFixed(1)+'">'+t+'</text>'});
+ return s+'<text class="c1" id="c1" y="0">Orbit</text><text class="c2" id="c2" y="16"></text></svg>'};
+ring.innerHTML=ringSVG();
+const aw=[{a:'Safari',t:'Docs — Orbit',k:'web',fr:[.06,.1,.5,.62]},{a:'Terminal',t:'zsh — orbitapp',k:'term',fr:[.44,.18,.46,.52]},{a:'Notes',t:'Release notes v0.2',k:'note',fr:[.18,.36,.36,.5]},{a:'Mail',t:'Inbox',k:'mail',fr:[.56,.06,.38,.56]}];
+aw.forEach((w,i)=>{w.el=winEl(w,an);w.el.style.zIndex=20-i});
+const abar=mkBar(an);
+an.insertBefore(ring,null);
+const A={mode:'messy',x:0};
+const layA=()=>{const d=geo(an);aw.forEach((w,i)=>{
+ if(A.mode==='strip')put(w.el,d.g+(i-A.x)*d.W,d.top,d.ww,d.h);
+ else{const[fx,fy,fw,fh]=w.fr;put(w.el,fx*d.W,d.top+fy*d.h*.7,fw*d.W,fh*d.h)}
+ w.el.classList.toggle('a',A.mode==='strip'?Math.round(A.x)===i:i===0);
+ w.el.querySelector('.num').textContent=A.mode==='strip'?(i+1)+' of '+aw.length:''});
+ if(A.mode==='strip')abar.set(aw,A.x,true);else abar.hide();
+ amb.textContent=A.mode==='strip'?aw[((Math.round(A.x)%aw.length)+aw.length)%aw.length].a:'Safari'};
+const curTo=(fx,fy)=>{const d=geo(an);cur.style.left=fx*d.W+'px';cur.style.top=fy*d.H+'px'};
+const segPos=i=>{const d=geo(an),rw=d.W*.38,sc=rw/344,c=(-90+i*45)*Math.PI/180;return[(d.W/2+107*sc*Math.cos(c))/d.W,(d.H*.52+107*sc*Math.sin(c))/d.H]};
+const sel=(i,t1,t2)=>{segs.forEach((_,j)=>$('sg'+j).classList.toggle('on',j===i));$('c1').textContent=t1;$('c2').textContent=t2||''};
+const stepOn=n=>[...$('steps').children].forEach((li,i)=>li.classList.toggle('on',i===n));
+const say2=t=>{alog.textContent=t};
+let run=0;
+const instant=f=>{an.classList.add('nt');f();an.getBoundingClientRect();an.classList.remove('nt')};
+async function play(){
+ const id=++run;
+ const w=ms=>new Promise((res,rej)=>setTimeout(()=>id===run?res():rej(0),ms));
+ const press=async(t,ms=900)=>{key.textContent=t;key.classList.add('s');await w(ms);key.classList.remove('s')};
+ const click=async()=>{cur.classList.add('clk');await w(140);cur.classList.remove('clk')};
+ try{
+  instant(()=>{A.mode='messy';A.x=0;layA();curTo(.72,.72)});
+  ring.classList.remove('s');tp.classList.remove('s','go');apill.classList.add('hide');sel(-1,'Orbit','');stepOn(-1);
+  say2('Four apps open, overlapping as usual.');
+  await w(1400);
+  stepOn(0);say2('Press ⌥Space: Orbit opens where the pointer is.');
+  await press('⌥ Space',700);ring.classList.add('s');curTo(.5,.52);
+  await w(900);
+  stepOn(1);const[sx,sy]=segPos(ST);curTo(sx,sy);await w(500);
+  say2('Point at the new Transit segment.');sel(ST,'Transit','One app per screen');
+  await w(1100);await click();await w(150);
+  ring.classList.remove('s');A.mode='strip';A.x=0;layA();apill.classList.remove('hide');curTo(.8,.86);
+  say2('Every window fills the screen and joins one line. Safari is first.');
+  await w(1900);
+  stepOn(2);say2('Swipe left with two fingers on the trackpad.');tp.classList.add('s');await w(500);
+  tp.classList.add('go');A.x=1;layA();await w(1100);
+  say2('Terminal slid in, already in front.');await w(700);tp.classList.remove('s');await w(300);tp.classList.remove('go');
+  stepOn(3);say2('Or press ⌥S for the next app.');await w(600);
+  for(let i=2;i<4;i++){press('⌥ S',650);await w(250);A.x=i;layA();say2(aw[i].a+' slid in.');await w(1300)}
+  press('⌥ S',650);await w(250);A.x=0;layA();say2('After the last app, ⌥S goes round to the first.');await w(1900);
+  stepOn(4);say2('Open Orbit again and click Transit to stop.');
+  await press('⌥ Space',700);ring.classList.add('s');sel(ST,'Transit','On · click to stop');curTo(.5,.52);await w(500);curTo(sx,sy);await w(1000);await click();await w(150);
+  ring.classList.remove('s');A.mode='messy';A.x=0;layA();apill.classList.add('hide');curTo(.72,.72);
+  say2('Every window goes back to where it was.');
+  await w(3000);play();
+ }catch(e){}
+}
+$('play').addEventListener('click',play);
+const roA=new ResizeObserver(()=>instant(layA));roA.observe(an);
+const mq=matchMedia('(prefers-reduced-motion: reduce)');
+if(mq.matches){instant(layA);say2('Press Replay to watch the walkthrough.')}else play();
+
+/* ---------- interactive ---------- */
+let next=0,uid=0;
+const mk=()=>{const p=apps[next++%apps.length];return{id:uid++,...p,fr:{x:.05+Math.random()*.4,y:.08+Math.random()*.3,w:.42+Math.random()*.15,h:.5+Math.random()*.2}}};
+const S={on:false,lines:[{wins:[mk(),mk(),mk(),mk(),mk()],f:0}],li:0,f:0,off:0,get wins(){return this.lines[this.li].wins}};
+S.pool=[];let seen=false;
+const PS={open:false,adding:false};
+const els=new Map();
+const bar=mkBar(scr);
+const say=h=>{log.innerHTML=h};
+let ht;const flash=t=>{hint.textContent=t;hint.classList.add('s');clearTimeout(ht);ht=setTimeout(()=>hint.classList.remove('s'),1100)};
+const dims=()=>{const d=geo(scr);d.step=d.W;return d};
+const clampOff=()=>{const{step}=dims();S.off=Math.max(0,Math.min(S.off,(S.wins.length-1)*step))};
+const reveal=()=>{S.off=S.f*dims().step;clampOff()};
+function render(show=true){
+ const d=dims();
+ for(const [id,el] of els)if(!S.wins.find(w=>w.id===id)){el.style.opacity=0;setTimeout(()=>el.remove(),300);els.delete(id)}
+ S.wins.forEach((w,i)=>{
+  let el=els.get(w.id);
+  if(!el){el=winEl(w,scr);
+   el.addEventListener('click',()=>{if(moved)return;S.f=S.wins.indexOf(w);if(S.on)reveal();render()});
+   els.set(w.id,el);
+   if(S.on){put(el,d.g+i*d.step-S.off+d.W*.6,d.top,d.ww,d.h);el.getBoundingClientRect()}
+  }
+  el.classList.toggle('f',i===S.f&&!S.on);el.classList.toggle('a',i===S.f);
+  el.querySelector('.num').textContent=S.on?(i+1)+' of '+S.wins.length:'';
+  if(S.on)put(el,d.g+i*d.step-S.off,d.top,d.ww,d.h);
+  else put(el,w.fr.x*d.W,d.top+w.fr.y*d.h*.6,w.fr.w*d.W,w.fr.h*d.h);
+  el.style.zIndex=i===S.f?30:10+i;
+ });
+ if(S.on&&S.wins.length)bar.set(S.wins,scr.classList.contains('nt')?S.off/d.step:S.f,show);else bar.hide();
+ const w=S.wins[S.f];
+ $('rd').textContent=w?lab(S.wins,w).n:'No windows';
+ $('rs').textContent=w?(S.on?'App '+(S.f+1)+' of '+S.wins.length+' · fills the screen':'Transit off · windows back where they were'):'';
+ const mi=$('mbi');mi.classList.toggle('on',S.on);mi.innerHTML='<svg viewBox="0 0 20 12" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="1" y="1" width="8" height="10" rx="1.5"/><rect x="11" y="1" width="8" height="10" rx="1.5"/></svg>'+(S.on?(S.wins.length?(S.f+1)+'/'+S.wins.length:'0/0'):'Off');
+ pr();
+ scr.querySelector('.mb b').textContent=w?w.a:'Finder';
+ $('bT').textContent=S.on?'Turn Transit off':'Turn Transit on';
+ ['bL','bR'].forEach(b=>$(b).disabled=!S.on);
+}
+const go=dx=>{if(!S.wins.length||!S.on)return;let n=S.f+dx;const L=S.wins.length;if(n<0||n>=L){n=(n+L)%L;flash(dx>0?'Back to the first app':'Round to the last app')}S.f=n;reveal();render();say('Slid to <em>'+S.wins[n].a+'</em>. It is in front and ready to use.')};
+const open=()=>{const w=mk();S.wins.splice(S.wins.length?S.f+1:0,0,w);S.f=S.wins.indexOf(w);if(S.on)reveal();render();say('New <em>'+w.a+'</em> window became the next screen and slid in.')};
+const close=()=>{const w=S.wins[S.f];if(!w)return;S.wins.splice(S.f,1);S.f=Math.min(S.f,S.wins.length-1);if(S.on)reveal();render();say('<em>'+w.a+'</em> closed. The next app slid in.')};
+const toggle=()=>{S.on=!S.on;if(S.on)reveal();render();say(S.on?'Transit on. No setup: every open window joined line 1, most recently used first.':'Transit off. Every window went back to where it was.');if(S.on&&!seen){seen=true;showTour()}};
+const tour=$('tour');let ts=0;
+const tsteps=[
+ {h:'Swipe with two fingers',p:'Slide sideways on the trackpad and the next app comes in. Up and down still scrolls the app.',art:'<div class="tpx"><i></i><i></i></div>'},
+ {h:'Or press ⌥S',p:'Each press brings in the next app. After the last one it goes back to the first.',art:'<div class="kx"><span>⌥</span><span>S</span></div>'},
+ {h:'Your apps live in the menu bar',p:'Click the Transit icon to jump to an app, add one, or start a new line. Turn Transit off there and every window goes back.',art:'<div class="mx">▭▭ 1/5</div>'}];
+function tourR(){const t=tsteps[ts];tour.innerHTML='<div class="tc" role="dialog" aria-label="Transit tour"><div class="art">'+t.art+'</div><h4>'+t.h+'</h4><p>'+t.p+'</p><div class="dt">'+tsteps.map((_,i)=>'<i class="'+(i===ts?'on':'')+'"></i>').join('')+'</div><div class="bt"><button data-t="skip">Skip</button><button class="go" data-t="next">'+(ts<tsteps.length-1?'Next':'Start using Transit')+'</button></div><div class="fn">Shown the first time only. Settings can show it again.</div></div>'}
+const showTour=()=>{ts=0;tour.hidden=false;tourR()};
+tour.addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(!b)return;if(b.dataset.t==='next'&&ts<tsteps.length-1){ts++;tourR()}else{tour.hidden=true;say('Tour done. Swipe, press ⌥S, or click Transit in the menu bar.')}});
+let dt;const dialog=()=>{const d=dims();dlg.style.left=(d.W*.36)+'px';dlg.style.top=(d.top+d.h*.3)+'px';dlg.style.opacity=1;clearTimeout(dt);dt=setTimeout(()=>dlg.style.opacity=0,2600);say('A dialog floats over the app. It never takes a screen.')};
+const pn=$('pn');
+function pr(){
+ if(!PS.open){pn.classList.remove('s');return}
+ pn.classList.add('s');
+ const tile=(w,i)=>'<button class="t'+(i===S.f&&S.on?' on':'')+'" data-act="jump" data-i="'+i+'"><i style="background:'+(icol[w.a]||'#555')+'">'+w.a[0]+badge(lab(S.wins,w).b)+'</i><span>'+lab(S.wins,w).n+'</span><span class="x" data-act="rm" data-i="'+i+'" role="button" aria-label="Remove '+w.a+'">×</span></button>';
+ let h='<div class="hd"><div><h4>Transit</h4><div class="sub">'+(S.on?'Line '+(S.li+1)+' · '+S.wins.length+' app'+(S.wins.length===1?'':'s'):'Off · windows where you left them')+'</div></div><button class="sw'+(S.on?' on':'')+'" data-act="tog" aria-label="Transit on or off"></button></div>';
+ h+='<div class="lb">Lines</div><div class="row">'+S.lines.map((l,i)=>'<button class="ch'+(i===S.li?' on':'')+'" data-act="line" data-i="'+i+'"><b>'+(i+1)+'</b>'+l.wins.length+' app'+(l.wins.length===1?'':'s')+'</button>').join('')+(S.lines.length<4?'<button class="ch" data-act="new"><b>+</b>New</button>':'')+'</div>';
+ if(PS.adding){
+  h+='<div class="lb">Add to line '+(S.li+1)+' (open windows not in a line)</div>';
+  h+=S.pool.length?'<div class="tl">'+S.pool.map(w=>'<button class="t" data-act="pick" data-id="'+w.id+'"><i style="background:'+(icol[w.a]||'#555')+'">'+w.a[0]+badge(lab(S.pool,w).b)+'</i><span>'+lab(S.pool,w).n+'</span></button>').join('')+'</div>':'<div class="sub">Every open window is already in a line. Remove one from another line, or open a new window.</div>';
+  h+='<button class="dn" data-act="done">Done</button>';
+ }else{
+  h+='<div class="lb">Apps in line '+(S.li+1)+', in swipe order</div><div class="tl">'+S.wins.map(tile).join('')+'<button class="t ad" data-act="add"><i style="background:none;color:#444;font-size:1.4em">+</i><span>Add app</span></button></div>';
+ }
+ h+='<div class="ft">⌥S next app · two-finger swipe · each line is its own row of full-screen apps</div>';
+ pn.innerHTML=h;
+}
+const switchLine=i=>{S.lines[S.li].f=S.f;S.li=i;S.f=Math.min(S.lines[i].f||0,Math.max(0,S.wins.length-1));if(S.on)reveal();render();say('Line '+(i+1)+': '+(S.wins.length?'<em>'+S.wins[S.f].a+'</em> is on screen.':'empty. Add apps to it.'))};
+pn.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;e.stopPropagation();const a=b.dataset.act,i=+b.dataset.i;
+ if(a==='tog')toggle();
+ else if(a==='line')switchLine(i);
+ else if(a==='new'){S.lines.push({wins:[],f:0});PS.adding=true;switchLine(S.lines.length-1)}
+ else if(a==='jump'){S.f=i;if(S.on)reveal();render();say('Jumped to <em>'+S.wins[i].a+'</em>.')}
+ else if(a==='rm'){const w=S.wins.splice(i,1)[0];S.pool.push(w);if(i<S.f||S.f>=S.wins.length)S.f=Math.max(0,S.f-1);if(S.on)reveal();render();say('<em>'+w.a+'</em> left line '+(S.li+1)+'. Its window stays open; it just isn\'t in this line.')}
+ else if(a==='add'){PS.adding=true;pr()}
+ else if(a==='pick'){const k=S.pool.findIndex(w=>w.id===+b.dataset.id);const w=S.pool.splice(k,1)[0];S.wins.splice(S.wins.length?S.f+1:0,0,w);S.f=S.wins.indexOf(w);if(S.on)reveal();render();say('<em>'+w.a+'</em> added to line '+(S.li+1)+', right after the app you were on.')}
+ else if(a==='done'){PS.adding=false;pr()}
+});
+$('mbi').addEventListener('click',e=>{e.stopPropagation();PS.open=!PS.open;PS.adding=false;pr()});
+const on=(id,f)=>$(id).addEventListener('click',f);
+on('bL',()=>go(-1));on('bR',()=>go(1));on('bN',open);on('bW',close);on('bD',dialog);on('bT',toggle);on('bTour',()=>{if(!S.on)toggle();else showTour()});
+document.addEventListener('keydown',e=>{
+ const k=e.key;let h=true;
+ if(e.altKey&&e.code==='KeyS')go(e.shiftKey?-1:1);
+ else if(e.altKey||e.metaKey||e.ctrlKey)h=false;
+ else if(k==='ArrowLeft')go(-1);else if(k==='ArrowRight')go(1);
+ else if(k==='n'||k==='N')open();else if(k==='w'||k==='W')close();
+ else h=false;
+ if(h)e.preventDefault();
+});
+const live=v=>scr.classList.toggle('nt',v);
+let start=0;
+const settle=v=>{const{step}=dims();let n=Math.round(S.off/step);const m=S.off-start;if(n===S.f&&Math.abs(m)>step*.12)n+=m>0?1:-1;if(v)n=S.f+(v>0?1:-1);S.f=Math.max(0,Math.min(S.wins.length-1,n));reveal();live(false);render();say('Swipe settled on <em>'+S.wins[S.f].a+'</em>.')};
+let st,swiping=false;
+scr.addEventListener('wheel',e=>{if(!S.on)return;const dx=Math.abs(e.deltaX)>Math.abs(e.deltaY)?e.deltaX:(e.shiftKey?e.deltaY:0);if(!dx)return;e.preventDefault();if(!swiping){swiping=true;start=S.off;live(true)}S.off+=dx;const{step}=dims();S.off=Math.max(-step*.15,Math.min(S.off,(S.wins.length-1+.15)*step));render();clearTimeout(st);st=setTimeout(()=>{swiping=false;settle()},140)},{passive:false});
+let px=null,moved=false,lastDx=0;
+scr.addEventListener('pointerdown',e=>{if(e.target.closest('.pn,.mbi,.tour'))return;if(PS.open){PS.open=false;PS.adding=false;pr()}if(!S.on)return;px=e.clientX;moved=false;start=S.off});
+addEventListener('pointermove',e=>{if(px===null)return;const dx=e.clientX-px;if(!moved&&Math.abs(dx)<5)return;if(!moved){moved=true;live(true);scr.classList.add('drag')}px=e.clientX;lastDx=dx;S.off-=dx;render()});
+addEventListener('pointerup',()=>{if(px===null)return;px=null;scr.classList.remove('drag');if(moved){settle(Math.abs(lastDx)>12?-lastDx:0);setTimeout(()=>moved=false,0)}});
+const ro=new ResizeObserver(()=>{live(true);if(S.on)reveal();render(false);requestAnimationFrame(()=>live(false))});ro.observe(scr);
+render(false);
+say('Click the screen, then swipe, press ⌥S, or use ← →.');
+}
+</script>
+</body>
+</html>
