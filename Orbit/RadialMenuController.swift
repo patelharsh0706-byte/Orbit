@@ -82,9 +82,12 @@ final class RadialMenuController {
     private let trackpadStep: CGFloat = 24
 
     private let updates: Updates
+    private let transit: TransitService
 
-    init(state: AppState, service: SystemControlService, shortcuts: ShortcutManager, updates: Updates) {
+    init(state: AppState, service: SystemControlService, shortcuts: ShortcutManager, updates: Updates,
+         transit: TransitService) {
         self.state = state
+        self.transit = transit
         self.service = service
         self.shortcuts = shortcuts
         self.updates = updates
@@ -143,6 +146,7 @@ final class RadialMenuController {
         lastMouse = mouse
         scrollAccumulator = 0
         state.reset()
+        state.transitOn = transit.isOn
         service.refreshApps()
 
         let width = RadialMenuView.panelWidth, height = RadialMenuView.panelHeight
@@ -521,6 +525,8 @@ final class RadialMenuController {
             openWindowList()
         case .tile:
             openTile()
+        case .transit:
+            finish(with: transit.toggle())
         case .settings:
             state.query = ""
             state.options = settingsPanes.options(matching: "")

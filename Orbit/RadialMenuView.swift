@@ -384,7 +384,7 @@ private struct OptionIcon: View {
 }
 
 @MainActor
-private enum AppIconCache {
+enum AppIconCache {
     private static var icons: [URL: NSImage] = [:]
 
     static func icon(for url: URL) -> NSImage {
@@ -428,7 +428,8 @@ private struct CenterLabel: View {
                 case .browsing:
                     Image(systemName: state.selected.symbol).font(.system(size: 22, weight: .semibold))
                     Text(state.selected.title).font(.system(size: 13, weight: .semibold))
-                    hint("Click to open")
+                    hint(state.selected != .transit ? "Click to open"
+                         : state.transitOn ? "Click to turn off" : "Click to turn on")
                 case .adjusting(let segment):
                     Image(systemName: segment.symbol).font(.system(size: 18, weight: .semibold))
                     if let level = state.level {

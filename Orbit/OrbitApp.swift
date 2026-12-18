@@ -7,29 +7,8 @@ struct OrbitApp: App {
 
     var body: some Scene {
         // Menu bar only: LSUIElement (set in the build settings) keeps Orbit out of the Dock.
-        MenuBarExtra("Orbit", systemImage: "circle.hexagongrid.circle") {
-            MenuBarContent(controller: appDelegate.controller, onboarding: appDelegate.onboarding,
-                           shortcuts: appDelegate.shortcuts, updates: appDelegate.updates)
-        }
-    }
-}
-
-private struct MenuBarContent: View {
-    let controller: RadialMenuController
-    let onboarding: OnboardingWindowController
-    @ObservedObject var shortcuts: ShortcutManager
-    @ObservedObject var updates: Updates
-
-    var body: some View {
-        Button("Open Orbit  (\(shortcuts.combo.displayString))") { controller.toggle() }
-        Button("Settings…") { controller.showSettings() }
-            .keyboardShortcut(",")
-        Button("Show Welcome…") { onboarding.show() }
-        Button("Check for Updates…") { updates.checkNow() }
-            .disabled(!updates.canCheck)
-        Divider()
-        Button("Quit Orbit") { NSApp.terminate(nil) }
-            .keyboardShortcut("q")
+        // The menu bar icon and its menu are `OrbitMenu`, made by the app delegate.
+        Settings { EmptyView() }
     }
 }
 
@@ -39,7 +18,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let service = SystemControlService()
     let shortcuts = ShortcutManager()
     let updates = Updates()
-    private(set) lazy var controller = RadialMenuController(state: state, service: service, shortcuts: shortcuts, updates: updates)
+    private(set) lazy var transit = TransitService(shortcuts: shortcuts)
+    private(set) lazy var controller = RadialMenuController(state: state, service: service, shortcuts: shortcuts,
+                                                            updates: updates, transit: transit)
+    private(set) lazy var menu = OrbitMenu(controller: controller, onboarding: onboarding, shortcuts: shortcuts,
+                                           updates: updates, transit: transit)
     private(set) lazy var onboarding = OnboardingWindowController(shortcuts: shortcuts) { [weak self] in
         self?.controller.toggle()
     }
@@ -54,7 +37,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             return
         }
+        // `-transitRender <folder>`: write pictures of the Transit icon strip and ring, then quit.
+        if let folder = UserDefaults.standard.string(forKey: "transitRender") {
+            TransitStripController.renderSamples(to: URL(fileURLWithPath: folder))
+            NSApp.terminate(nil)
+            return
+        }
         #endif
+        menu.install()
         shortcuts.onTrigger = { [weak self] in
             guard let self, !onboarding.interceptShortcut() else { return }
             controller.shortcutPressed()
@@ -72,5 +62,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         #endif
         if onboarding.isFirstLaunch { onboarding.show() }
+    }
+
+    /// Quitting puts every window back where it was before Transit.
+    func applicationWillTerminate(_ notification: Notification) {
+        if transit.isOn { _ = transit.turnOff() }
     }
 }

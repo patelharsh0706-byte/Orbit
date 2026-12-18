@@ -76,13 +76,19 @@ final class ShortcutManager: ObservableObject {
     var onStepBack: (() -> Void)?
     /// The shortcut's modifiers + Z, pressed while holding (hold mode only): go back a level.
     var onBack: (() -> Void)?
+    /// ⌥S / ⌥⇧S while Transit is on: next / previous window.
+    var onTransitNext: (() -> Void)?
+    var onTransitPrevious: (() -> Void)?
 
     private var hotKeyRef: EventHotKeyRef?
     private var stepBackRef: EventHotKeyRef?
     private var backRef: EventHotKeyRef?
+    private var transitRefs: [EventHotKeyRef] = []
     private static let triggerID: UInt32 = 1
     private static let stepBackID: UInt32 = 2
     private static let backID: UInt32 = 3
+    private static let transitNextID: UInt32 = 4
+    private static let transitPreviousID: UInt32 = 5
     private var handlerRef: EventHandlerRef?
     private static let defaultsKey = "activationShortcut"
 
@@ -131,6 +137,19 @@ final class ShortcutManager: ObservableObject {
         backRef = nil
     }
 
+    /// Registers ⌥S and ⌥⇧S only while Transit is on, so they aren't taken from other apps
+    /// (⌥S types ß) the rest of the time.
+    func setTransitKeys(_ enabled: Bool) {
+        transitRefs.forEach { UnregisterEventHotKey($0) }
+        transitRefs = []
+        guard enabled else { return }
+        for (mods, id) in [(UInt32(optionKey), Self.transitNextID), (UInt32(optionKey | shiftKey), Self.transitPreviousID)] {
+            var ref: EventHotKeyRef?
+            let status = RegisterEventHotKey(UInt32(kVK_ANSI_S), mods, Self.hotKeyID(id), GetApplicationEventTarget(), 0, &ref)
+            if status == noErr, let ref { transitRefs.append(ref) } else { NSLog("[Orbit] Transit key %u unavailable (%d)", id, status) }
+        }
+    }
+
     private static func hotKeyID(_ id: UInt32) -> EventHotKeyID {
         EventHotKeyID(signature: OSType(0x4F52_4254), id: id) // 'ORBT'
     }
@@ -162,6 +181,8 @@ final class ShortcutManager: ObservableObject {
                 switch hotKey.id {
                 case ShortcutManager.stepBackID: manager.onStepBack?()
                 case ShortcutManager.backID: manager.onBack?()
+                case ShortcutManager.transitNextID: manager.onTransitNext?()
+                case ShortcutManager.transitPreviousID: manager.onTransitPrevious?()
                 default: manager.onTrigger?()
                 }
             }

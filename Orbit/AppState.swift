@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The radial segments, in clockwise order starting at the top.
 enum Segment: Int, CaseIterable, Identifiable {
-    case volume, brightness, apps, media, windows, tile, settings
+    case volume, brightness, apps, media, windows, tile, transit, settings
 
     var id: Int { rawValue }
 
@@ -14,6 +14,7 @@ enum Segment: Int, CaseIterable, Identifiable {
         case .media: "Media"
         case .windows: "Windows"
         case .tile: "Window Tile"
+        case .transit: "Transit"
         case .settings: "Settings"
         }
     }
@@ -26,6 +27,7 @@ enum Segment: Int, CaseIterable, Identifiable {
         case .media: "playpause.fill"
         case .windows: "macwindow"
         case .tile: "rectangle.split.3x1"
+        case .transit: "arrow.left.and.right.square"
         case .settings: "gearshape.fill"
         }
     }
@@ -145,6 +147,8 @@ final class AppState: ObservableObject {
     @Published var nowPlaying: NowPlaying?
     @Published var playerControl: MediaControl = .playPause
     @Published var playerMessage: String?
+    /// Whether Transit is on, so its segment says "turn on" or "turn off".
+    @Published var transitOn = false
 
     var currentOption: MenuOption? {
         options.indices.contains(optionIndex) ? options[optionIndex] : nil

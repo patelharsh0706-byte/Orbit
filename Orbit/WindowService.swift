@@ -312,7 +312,7 @@ final class WindowService {
     }
 
     /// Moves and resizes the window, then returns the frame the app actually accepted.
-    private func setFrame(_ frame: CGRect, of element: AXUIElement, pid: pid_t) -> CGRect? {
+    func setFrame(_ frame: CGRect, of element: AXUIElement, pid: pid_t) -> CGRect? {
         var origin = frame.origin
         var size = frame.size
         guard let position = AXValueCreate(.cgPoint, &origin), let dimensions = AXValueCreate(.cgSize, &size) else { return nil }
@@ -337,7 +337,7 @@ final class WindowService {
         return self.frame(of: element)
     }
 
-    private func frame(of element: AXUIElement) -> CGRect? {
+    func frame(of element: AXUIElement) -> CGRect? {
         var positionRef: CFTypeRef?, sizeRef: CFTypeRef?
         guard AXUIElementCopyAttributeValue(element, kAXPositionAttribute as CFString, &positionRef) == .success,
               AXUIElementCopyAttributeValue(element, kAXSizeAttribute as CFString, &sizeRef) == .success else { return nil }
@@ -369,8 +369,8 @@ final class WindowService {
     }
 }
 
-private extension CGRect {
-    var area: CGFloat { isNull ? 0 : width * height }
+extension CGRect {
+    fileprivate var area: CGFloat { isNull ? 0 : width * height }
 
     /// Within a few points, since apps round frames to their own grid (e.g. Terminal's character cells).
     func isClose(to other: CGRect) -> Bool {
@@ -378,6 +378,6 @@ private extension CGRect {
     }
 }
 
-private extension CGPoint {
+extension CGPoint {
     func isClose(to other: CGPoint) -> Bool { abs(x - other.x) <= 8 && abs(y - other.y) <= 8 }
 }
