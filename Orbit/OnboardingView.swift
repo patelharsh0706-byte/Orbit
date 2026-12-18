@@ -28,6 +28,7 @@ struct OnboardingCopy {
     var accessibilityNeeded, accessibilitySkippable: String
     var everydayTitle, everydayBody: String
     var tilingTitle, tilingBody: String
+    var transitTitle, transitBody: String
     var readyTitle, readyBody, bubble: String
     var cards: [Demo: (title: String, body: String)]
 
@@ -43,6 +44,8 @@ struct OnboardingCopy {
         everydayBody: "Six things you reach for all day. Press play on a card to see it.",
         tilingTitle: "Window Tile",
         tilingBody: "Arrange what's on screen without dragging anything.",
+        transitTitle: "Transit",
+        transitBody: "Every window full screen, side by side in one line. Turn it on from the ring or Orbit's menu.",
         readyTitle: "You're ready",
         readyBody: "Orbit runs quietly in your menu bar. Open the ring whenever you need it.",
         bubble: "Orbit lives here",
@@ -57,6 +60,9 @@ struct OnboardingCopy {
             .pickSlots: ("Pick slots", "Choose which window goes where."),
             .untile: ("Untile", "Put every window back where it was."),
             .cleanSpace: ("Clean Space", "Hide everything except what you tiled."),
+            .transitSwipe: ("Swipe", "Two fingers sideways slide to the next app."),
+            .transitKey: ("⌥S", "Next app. ⌥⇧S goes back."),
+            .transitMenu: ("Orbit's menu", "Jump to an app or drag to reorder."),
         ]
     )
 
@@ -72,6 +78,8 @@ struct OnboardingCopy {
         everydayBody: "Tap play to watch each one.",
         tilingTitle: "Tidy your windows",
         tilingBody: "Four ways to arrange the screen in a second.",
+        transitTitle: "Move through your apps",
+        transitBody: "Transit lines up every window, full screen. Turn it on from the ring.",
         readyTitle: "That's it",
         readyBody: "Orbit waits in the menu bar until you call it.",
         bubble: "Find Orbit here",
@@ -86,13 +94,16 @@ struct OnboardingCopy {
             .pickSlots: ("Pick slots", "You decide the order."),
             .untile: ("Untile", "Undo the arrangement."),
             .cleanSpace: ("Clean Space", "Clear the clutter behind."),
+            .transitSwipe: ("Swipe", "Two fingers, sideways."),
+            .transitKey: ("⌥S", "Next. Add ⇧ to go back."),
+            .transitMenu: ("Orbit's menu", "Lines, apps and their order."),
         ]
     )
 }
 
 @MainActor
 final class OnboardingModel: ObservableObject {
-    enum Page: Int, CaseIterable { case hello, permissions, everyday, tiling, ready }
+    enum Page: Int, CaseIterable { case hello, permissions, everyday, tiling, transit, ready }
 
     @Published var page: Page = .hello {
         didSet { playing = nil }
@@ -175,6 +186,7 @@ struct OnboardingView: View {
         case .permissions: PermissionsPage(model: model)
         case .everyday: cardPage(copy.everydayTitle, copy.everydayBody, demos: Demo.everyday, columns: 3)
         case .tiling: cardPage(copy.tilingTitle, copy.tilingBody, demos: Demo.tiling, columns: 2)
+        case .transit: cardPage(copy.transitTitle, copy.transitBody, demos: Demo.transit, columns: 3)
         case .ready: ready
         }
     }
@@ -299,6 +311,8 @@ private struct DemoCard: View {
                 Group {
                     if demo.usesRing {
                         RingDemo(demo: demo, isPlaying: isPlaying, scale: 0.42)
+                    } else if Demo.transit.contains(demo) {
+                        TransitDemo(demo: demo, isPlaying: isPlaying)
                     } else {
                         DesktopDemo(demo: demo, isPlaying: isPlaying)
                     }

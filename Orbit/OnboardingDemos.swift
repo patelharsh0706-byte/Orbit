@@ -7,13 +7,15 @@ enum Demo: String, Identifiable {
     case intro
     case volume, brightness, apps, media, windows, settings
     case tileLayout, pickSlots, untile, cleanSpace
+    case transitSwipe, transitKey, transitMenu
 
     var id: String { rawValue }
 
     static let everyday: [Demo] = [.volume, .brightness, .apps, .media, .windows, .settings]
     static let tiling: [Demo] = [.tileLayout, .pickSlots, .untile, .cleanSpace]
+    static let transit: [Demo] = [.transitSwipe, .transitKey, .transitMenu]
 
-    var usesRing: Bool { !Self.tiling.contains(self) }
+    var usesRing: Bool { !Self.tiling.contains(self) && !Self.transit.contains(self) }
 
     /// Width of the fan that opens beside the ring, so the ring and fan can be centred together.
     var fanWidth: CGFloat {
@@ -50,7 +52,7 @@ enum RingScript {
         case .windows: openFan(state, .windows, windows, index: 1, thumbnails: true)
         case .settings: openFan(state, .settings, settings, index: 0)
         case .media: play(state, songs[0])
-        case .tileLayout, .pickSlots, .untile, .cleanSpace: break
+        case .tileLayout, .pickSlots, .untile, .cleanSpace, .transitSwipe, .transitKey, .transitMenu: break
         }
     }
 
@@ -104,7 +106,7 @@ enum RingScript {
                 RingStep(0.9) { $0.nowPlaying?.isPlaying = false },
                 RingStep(0.9) { $0.nowPlaying?.isPlaying = true },
             ]
-        case .tileLayout, .pickSlots, .untile, .cleanSpace:
+        case .tileLayout, .pickSlots, .untile, .cleanSpace, .transitSwipe, .transitKey, .transitMenu:
             return []
         }
     }
