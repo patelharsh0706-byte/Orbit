@@ -428,8 +428,9 @@ private struct CenterLabel: View {
                 case .browsing:
                     Image(systemName: state.selected.symbol).font(.system(size: 22, weight: .semibold))
                     Text(state.selected.title).font(.system(size: 13, weight: .semibold))
-                    hint(state.selected != .transit ? "Click to open"
-                         : state.transitOn ? "Click to turn off" : "Click to turn on")
+                    hint(state.selected == .transit ? (state.transitOn ? "Click to turn off" : "Click to turn on")
+                         : state.selected == .focus ? (state.focusOn ? "Click to turn off" : "Click to turn on")
+                         : "Click to open")
                 case .adjusting(let segment):
                     Image(systemName: segment.symbol).font(.system(size: 18, weight: .semibold))
                     if let level = state.level {

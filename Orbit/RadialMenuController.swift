@@ -83,6 +83,8 @@ final class RadialMenuController {
 
     private let updates: Updates
     private let transit: TransitService
+    /// Set by the app delegate once Focus exists.
+    var focus: FocusService?
 
     init(state: AppState, service: SystemControlService, shortcuts: ShortcutManager, updates: Updates,
          transit: TransitService) {
@@ -147,6 +149,7 @@ final class RadialMenuController {
         scrollAccumulator = 0
         state.reset()
         state.transitOn = transit.isOn
+        state.focusOn = focus?.isOn ?? false
         service.refreshApps()
 
         let width = RadialMenuView.panelWidth, height = RadialMenuView.panelHeight
@@ -527,6 +530,10 @@ final class RadialMenuController {
             openTile()
         case .transit:
             finish(with: transit.toggle())
+        case .focus:
+            guard let focus else { return }
+            focus.toggle()
+            finish(with: focus.isOn ? "Focus on" : "Focus off")
         case .settings:
             state.query = ""
             state.options = settingsPanes.options(matching: "")

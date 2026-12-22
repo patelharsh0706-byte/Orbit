@@ -6,11 +6,11 @@ A floating radial command menu for macOS. Press **⌥ Space**, point at a segmen
 
 *Click the preview to watch the full video.*
 
-**Version 0.1.** Needs macOS 14 or later, on Apple silicon or Intel. No dependencies.
+**Version 0.3.** Needs macOS 14 or later, on Apple silicon or Intel. Updates itself with Sparkle.
 
 ## Install
 
-Open `Orbit-0.1.dmg` and drag Orbit onto Applications. The download is signed and notarized
+Open `Orbit-v0.3.dmg` and drag Orbit onto Applications. The download is signed and notarized
 by Apple, so it opens without a warning. Orbit lives in the menu bar, not the Dock. A welcome
 window walks you through the shortcut and permissions on first launch.
 
@@ -19,7 +19,7 @@ window walks you through the shortcut and permissions on first launch.
 Orbit asks only for what a feature needs. **Settings…** in its menu shows each one's status,
 and its **Open** button lists Orbit in the right System Settings pane, ready to switch on.
 
-- **Accessibility**: brightness, media keys, moving and tiling windows.
+- **Accessibility**: brightness, media keys, moving and tiling windows, Transit and Focus.
 - **Screen Recording**: window previews in Windows and Window Tile. Quit and reopen Orbit after
   allowing it. Thumbnails are only shown in the ring, never saved or uploaded.
 - **Automation**: song info for Spotify and Music. macOS asks the first time you open Media.
@@ -54,6 +54,8 @@ You can change the shortcut under **Settings…** in Orbit's menu bar menu.
 - **Media**: play, pause and skip in Spotify, Music or any player, with the current song.
 - **Windows**: switch to an open window or snap it to a layout. Needs Screen Recording permission.
 - **Window Tile**: arrange this screen in columns or a grid, picking which window goes where. Untile puts them back; Clean Space hides the rest.
+- **Transit**: every window full screen, in one line. Swipe with two fingers or press ⌥S to move along it.
+- **Focus**: pick windows in Orbit's menu bar panel; they come forward, side by side or tiled, and everything else is blurred. Turning it off puts them back.
 - **Settings**: Mac System Settings panes, recently used first. Type to filter.
 
 ## Files
@@ -70,4 +72,8 @@ You can change the shortcut under **Settings…** in Orbit's menu bar menu.
 | `MediaService.swift` | Now playing and controls for Spotify, Music and other players |
 | `SystemControlService.swift` | Volume, brightness and app launching |
 | `WindowService.swift` | Window list, thumbnails, layouts and tiling |
+| `OrbitMenu.swift`, `GlassKit.swift` | Menu bar icon, its glass panel and the panel's controls |
+| `TransitService.swift`, `TransitStrip.swift` | Transit: the line of full-screen windows and its icon strip |
+| `FocusService.swift`, `FocusTiling.swift`, `FocusOverlay.swift`, `FocusMenu.swift` | Focus: picking and tiling windows, the blur, and its settings |
+| `Updates.swift` | Updates through Sparkle |
 | `SettingsPaneService.swift` | System Settings panes, recent-first ordering, filtering |

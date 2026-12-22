@@ -22,7 +22,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private(set) lazy var controller = RadialMenuController(state: state, service: service, shortcuts: shortcuts,
                                                             updates: updates, transit: transit)
     private(set) lazy var menu = OrbitMenu(controller: controller, onboarding: onboarding, shortcuts: shortcuts,
-                                           updates: updates, transit: transit)
+                                           updates: updates, transit: transit,
+                                           focus: focus)
+    let focus = FocusService()
     private(set) lazy var onboarding = OnboardingWindowController(shortcuts: shortcuts) { [weak self] in
         self?.controller.toggle()
     }
@@ -43,8 +45,57 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             NSApp.terminate(nil)
             return
         }
+        // `-focusRender <folder>`: write pictures of the Focus card and menu bar icon, then quit.
+        if let folder = UserDefaults.standard.string(forKey: "focusRender") {
+            FocusService.renderSamples(to: URL(fileURLWithPath: folder))
+            NSApp.terminate(nil)
+            return
+        }
+        // `-focusTileTest <pid>`: tile that app's windows and log how smoothly it went, then quit.
+        let tilePID = UserDefaults.standard.integer(forKey: "focusTileTest")
+        if tilePID > 0 {
+            Task {
+                await focus.tileTest(pid: pid_t(tilePID))
+                NSApp.terminate(nil)
+            }
+            return
+        }
+        // `-focusSelfTest`: turn Focus on for two seconds, log what it found and how long a
+        // window check takes, then quit.
+        if UserDefaults.standard.bool(forKey: "focusSelfTest") {
+            focus.turnOn()
+            let start = CFAbsoluteTimeGetCurrent()
+            for _ in 0..<60 { focus.refreshNow() }
+            let ms = (CFAbsoluteTimeGetCurrent() - start) * 1000 / 60
+            NSLog("[Orbit] focus self-test: windows=%d front=%@ refresh=%.2fms", focus.windows.count,
+                  focus.windows.first?.appName ?? "none", ms)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                self.focus.turnOff()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { NSApp.terminate(nil) }
+            }
+            return
+        }
         #endif
+        controller.focus = focus
         menu.install()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [focus] in focus.prepare() }
+        #if DEBUG
+        // `-focusOrderTest <pid>,<pid>`: check picked windows come to the front, then quit.
+        if let pids = UserDefaults.standard.string(forKey: "focusOrderTest")?.split(separator: ",").compactMap({ pid_t($0) }), pids.count == 2 {
+            Task {
+                try? await Task.sleep(for: .milliseconds(1500))
+                await menu.orderTest(pids: pids)
+                NSApp.terminate(nil)
+            }
+        }
+        // `-panelShot <file>`: open the menu bar panel for a moment, picture it, then quit.
+        if let file = UserDefaults.standard.string(forKey: "panelShot") {
+            let transitOn = UserDefaults.standard.bool(forKey: "panelShotTransit")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [menu] in
+                menu.shoot(to: URL(fileURLWithPath: file), transitOn: transitOn)
+            }
+        }
+        #endif
         shortcuts.onTrigger = { [weak self] in
             guard let self, !onboarding.interceptShortcut() else { return }
             controller.shortcutPressed()
@@ -67,5 +118,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Quitting puts every window back where it was before Transit.
     func applicationWillTerminate(_ notification: Notification) {
         if transit.isOn { _ = transit.turnOff() }
+        focus.tearDown()
     }
 }

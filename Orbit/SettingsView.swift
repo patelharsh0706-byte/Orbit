@@ -170,6 +170,7 @@ struct SettingsView: View {
         case .windows: "Switch to any open window, or snap it to a half."
         case .tile: "Arrange this screen in columns or a grid. Untile puts it back."
         case .transit: "Every window fills the screen in one line. ⌥S or a two-finger swipe brings the next."
+        case .focus: "Blur everything but the window you're in. Pick more windows from Orbit's menu."
         case .settings: "Jump to a System Settings pane. Type to filter."
         }
     }
