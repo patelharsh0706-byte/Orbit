@@ -9,6 +9,7 @@ import SwiftUI
 struct SettingsView: View {
     @ObservedObject var shortcuts: ShortcutManager
     @ObservedObject var updates: Updates
+    var clips: ClipStore?
     @State private var isRecording = false
     @State private var monitor: Any?
     @State private var accessibility = AXIsProcessTrusted()
@@ -80,9 +81,11 @@ struct SettingsView: View {
                 }
             }
 
+            if let clips { ClipsSettings(clips: clips) }
+
             Section("Permissions") {
                 permission("Accessibility", granted: accessibility,
-                           detail: "Brightness, media keys, moving and tiling windows",
+                           detail: "Brightness, media keys, moving and tiling windows, pasting clips",
                            pane: "Privacy_Accessibility") {
                     // Adds Orbit to the Accessibility list so the user only has to flip its switch.
                     let prompt = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
@@ -220,5 +223,34 @@ struct SettingsView: View {
         monitor = nil
         isRecording = false
         shortcuts.resume()
+    }
+}
+
+/// Clips: on or off, and emptying it.
+private struct ClipsSettings: View {
+    @ObservedObject var clips: ClipStore
+    @State private var asking = false
+    @State private var turningOff = false
+
+    var body: some View {
+        Section("Clips") {
+            Toggle("Keep what I copy", isOn: Binding(get: { clips.isOn }, set: { on in
+                if on || clips.clips.isEmpty { clips.setOn(on) } else { turningOff = true; asking = true }
+            }))
+            LabeledContent("\(clips.clips.count) clip\(clips.clips.count == 1 ? "" : "s") kept") {
+                Button("Delete All…") { turningOff = false; asking = true }
+                    .disabled(clips.clips.isEmpty)
+            }
+            Text("The last \(ClipStore.limit) things you copied, for 7 days. Pinned ones stay. They're kept only on this Mac, and copies marked as passwords are skipped.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+        .confirmationDialog(turningOff ? "Turn off Clips and delete what it kept?" : "Delete all clips?", isPresented: $asking) {
+            Button(turningOff ? "Turn Off and Delete" : "Delete All", role: .destructive) {
+                if turningOff { clips.setOn(false) } else { clips.clear() }
+            }
+        } message: {
+            Text("Pinned clips are deleted too. This can't be undone.")
+        }
     }
 }

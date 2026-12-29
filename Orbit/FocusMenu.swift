@@ -347,6 +347,8 @@ struct FocusSection: View {
 final class OrbitIconModel: ObservableObject {
     @Published var near: CGFloat = 0
     @Published var lean: CGFloat = 0
+    /// Counts up each time a copy lands in the icon, which swells for a moment.
+    @Published var gulps = 0
 }
 
 /// Lets clicks fall through to the status item button underneath.
@@ -389,6 +391,12 @@ struct OrbitIconView: View {
             .offset(x: model.lean)
             .animation(.spring(response: 0.25, dampingFraction: 0.65), value: model.near)
             .animation(.spring(response: 0.25, dampingFraction: 0.65), value: model.lean)
+            .keyframeAnimator(initialValue: 1.0, trigger: model.gulps) { icon, scale in
+                icon.scaleEffect(scale)
+            } keyframes: { _ in
+                SpringKeyframe(1.35, duration: 0.14)
+                SpringKeyframe(1, duration: 0.4, spring: .bouncy)
+            }
 
             if focus.isTiming {
                 Text(Self.clock(focus.remaining))
@@ -433,10 +441,12 @@ extension FocusService {
                 if on { focus.previewSession(minutes: 25, left: 23 * 60 + 29) }
                 let transit = TransitService(shortcuts: ShortcutManager())
                 if on { transit.loadPreview() }
+                let clips = ClipStore(pasteboard: .withUniqueName(), folder: folder)
+                clips.loadPreview(ClipStore.samples)
                 let model = OrbitPanelModel()
                 model.shown = true
-                let view = OrbitPanelView(model: model, transit: transit, focus: focus, actions: .init(
-                    close: {}, openRing: {}, settings: {}, welcome: {}, updates: {}, quit: {}), scrolls: false)
+                let view = OrbitPanelView(model: model, clips: clips, transit: transit, focus: focus, actions: .init(
+                    close: {}, clips: {}, openRing: {}, settings: {}, welcome: {}, updates: {}, quit: {}), scrolls: false)
                     .padding(30)
                     .background(LinearGradient(colors: dark ? [Color(white: 0.12), Color(white: 0.2)]
                                                             : [Color(red: 0.86, green: 0.88, blue: 0.92), Color(red: 0.95, green: 0.95, blue: 0.97)],

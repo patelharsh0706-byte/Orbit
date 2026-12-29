@@ -23,8 +23,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                                             updates: updates, transit: transit)
     private(set) lazy var menu = OrbitMenu(controller: controller, onboarding: onboarding, shortcuts: shortcuts,
                                            updates: updates, transit: transit,
-                                           focus: focus)
+                                           focus: focus, clips: clips)
     let focus = FocusService()
+    let clips = ClipsController(store: ClipStore())
     private(set) lazy var onboarding = OnboardingWindowController(shortcuts: shortcuts) { [weak self] in
         self?.controller.toggle()
     }
@@ -60,6 +61,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             return
         }
+        // `-clipsSelfTest`: check the clip store on a private clipboard, log the results, then quit.
+        if UserDefaults.standard.bool(forKey: "clipsSelfTest") {
+            Task {
+                let passed = await ClipStore.selfTest()
+                NSLog("[Orbit] clips self-test: %@", passed ? "all passed" : "FAILED")
+                NSApp.terminate(nil)
+            }
+            return
+        }
+        // `-clipsPasteTest`: paste a made-up clip into the text window in front, then quit.
+        if UserDefaults.standard.bool(forKey: "clipsPasteTest") {
+            let test = ClipsController(store: ClipStore(folder: FileManager.default.temporaryDirectory.appendingPathComponent("orbit-clips-paste")))
+            Task {
+                await test.pasteTest()
+                NSApp.terminate(nil)
+            }
+            return
+        }
+        // `-clipsShot <file> -clipsScene <name>`: open the Clips panel with made-up clips, picture it, then quit.
+        if let file = UserDefaults.standard.string(forKey: "clipsShot") {
+            let scene = UserDefaults.standard.string(forKey: "clipsScene") ?? ""
+            let test = ClipsController(store: ClipStore(pasteboard: .withUniqueName(), folder: FileManager.default.temporaryDirectory.appendingPathComponent("orbit-clips-shot-\(getpid())")))
+            Task {
+                await test.shoot(to: URL(fileURLWithPath: file), scene: scene)
+                NSApp.terminate(nil)
+            }
+            return
+        }
         // `-focusSelfTest`: turn Focus on for two seconds, log what it found and how long a
         // window check takes, then quit.
         if UserDefaults.standard.bool(forKey: "focusSelfTest") {
@@ -77,6 +106,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         #endif
         controller.focus = focus
+        controller.clips = clips.store
+        clips.store.start()
         menu.install()
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [focus] in focus.prepare() }
         #if DEBUG
@@ -98,6 +129,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #endif
         shortcuts.onTrigger = { [weak self] in
             guard let self, !onboarding.interceptShortcut() else { return }
+            clips.hide()
             controller.shortcutPressed()
         }
         shortcuts.onStepBack = { [weak self] in self?.controller.shortcutStepBack() }
@@ -119,5 +151,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         if transit.isOn { _ = transit.turnOff() }
         focus.tearDown()
+        clips.store.finish()
     }
 }

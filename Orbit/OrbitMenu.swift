@@ -2,7 +2,7 @@ import AppKit
 import Combine
 import SwiftUI
 
-/// Orbit's menu bar icon and the glass panel it opens: Transit and Focus as cards with their
+/// Orbit's menu bar icon and the glass panel it opens: Clips, then Transit and Focus as cards with their
 /// switches (each opens its settings right below when on), then Settings, Welcome, Updates and Quit.
 /// The panel floats under the icon and closes on a click elsewhere, Esc, or switching apps.
 @MainActor
@@ -13,6 +13,7 @@ final class OrbitMenu: NSObject {
     private let updates: Updates
     private let transit: TransitService
     private let focus: FocusService
+    private let clips: ClipsController
     private let icon = OrbitIconModel()
     private let model = OrbitPanelModel()
     private var panel: OrbitPanelWindow?
@@ -28,8 +29,9 @@ final class OrbitMenu: NSObject {
     private static let topGap: CGFloat = 5
 
     init(controller: RadialMenuController, onboarding: OnboardingWindowController, shortcuts: ShortcutManager,
-         updates: Updates, transit: TransitService, focus: FocusService) {
+         updates: Updates, transit: TransitService, focus: FocusService, clips: ClipsController) {
         self.focus = focus
+        self.clips = clips
         self.controller = controller
         self.onboarding = onboarding
         self.shortcuts = shortcuts
@@ -59,6 +61,11 @@ final class OrbitMenu: NSObject {
         updates.$canCheck.sink { [model] in model.canCheck = $0 }.store(in: &watching)
         shortcuts.$combo.sink { [model] in model.shortcut = $0.displayString }.store(in: &watching)
 
+        clips.store.onCopy = { [weak self] clip in
+            guard let self, let window = self.item?.button?.window else { return }
+            self.clips.fly(clip, to: window.frame) { [icon = self.icon] in icon.gulps += 1 }
+        }
+
         let moved: (NSEvent) -> Void = { [weak self] _ in MainActor.assumeIsolated { self?.pointerMoved() } }
         if let m = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged], handler: moved) { monitors.append(m) }
         if let m = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged], handler: { moved($0); return $0 }) { monitors.append(m) }
@@ -79,6 +86,7 @@ final class OrbitMenu: NSObject {
     }
 
     @objc private func iconClicked() {
+        if clips.isShown || clips.justClosed { return clips.hide() }
         if model.shown { hide() } else { show() }
     }
 
@@ -86,8 +94,9 @@ final class OrbitMenu: NSObject {
 
     private func makePanel() -> OrbitPanelWindow {
         let panel = OrbitPanelWindow()
-        let view = OrbitPanelView(model: model, transit: transit, focus: focus, actions: .init(
+        let view = OrbitPanelView(model: model, clips: clips.store, transit: transit, focus: focus, actions: .init(
             close: { [weak self] in self?.hide() },
+            clips: { [weak self] in self?.openClips() },
             openRing: { [weak self] in self?.run { $0.controller.toggle() } },
             settings: { [weak self] in self?.run { $0.controller.showSettings() } },
             welcome: { [weak self] in self?.run { $0.onboarding.show() } },
@@ -111,6 +120,12 @@ final class OrbitMenu: NSObject {
             guard let self else { return }
             MainActor.assumeIsolated { action(self) }
         }
+    }
+
+    /// The menu tucks away and the Clips panel slides in on the same screen.
+    private func openClips() {
+        guard let screen = item?.button?.window?.screen ?? NSScreen.main else { return }
+        run { $0.clips.show(on: screen) }
     }
 
     private func show() {
@@ -274,6 +289,7 @@ final class OrbitPanelWindow: NSPanel {
 struct OrbitPanelView: View {
     struct Actions {
         var close: () -> Void
+        var clips: () -> Void
         var openRing: () -> Void
         var settings: () -> Void
         var welcome: () -> Void
@@ -282,6 +298,7 @@ struct OrbitPanelView: View {
     }
 
     @ObservedObject var model: OrbitPanelModel
+    let clips: ClipStore
     @ObservedObject var transit: TransitService
     @ObservedObject var focus: FocusService
     let actions: Actions
@@ -329,6 +346,7 @@ struct OrbitPanelView: View {
     private var card: some View {
         VStack(spacing: 10) {
             header
+            ClipsRow(store: clips, open: actions.clips)
             TransitMenuView(transit: transit, close: actions.close)
             FocusSection(focus: focus)
             footer

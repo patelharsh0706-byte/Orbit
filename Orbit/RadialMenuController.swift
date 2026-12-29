@@ -85,6 +85,8 @@ final class RadialMenuController {
     private let transit: TransitService
     /// Set by the app delegate once Focus exists.
     var focus: FocusService?
+    /// Set at launch; Settings can turn it off and empty it.
+    var clips: ClipStore?
 
     init(state: AppState, service: SystemControlService, shortcuts: ShortcutManager, updates: Updates,
          transit: TransitService) {
@@ -212,7 +214,7 @@ final class RadialMenuController {
             )
             window.title = "Orbit Settings"
             window.isReleasedWhenClosed = false
-            window.contentView = NSHostingView(rootView: SettingsView(shortcuts: shortcuts, updates: updates))
+            window.contentView = NSHostingView(rootView: SettingsView(shortcuts: shortcuts, updates: updates, clips: clips))
             window.center()
             settingsWindow = window
         }
