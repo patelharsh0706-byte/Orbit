@@ -20,25 +20,51 @@ struct Clip: Identifiable, Codable, Equatable {
     var imageFile: String?
     var imageWidth = 0
     var imageHeight = 0
+    /// Whether the picture is a screenshot. Nil only in clips saved before Orbit looked.
+    var isScreenshot: Bool?
     /// Two copies with the same key are the same clip.
     var key: String
+    /// The app in front when it was copied.
     var source = ""
-    var sourceID: String?
     var date = Date()
     var pinned = false
 
     /// What the clip is called in one line.
     var name: String {
         switch kind {
-        case .image: "Picture"
+        case .image: label
         case .files where files.count > 1: "\(files.count) items"
         case .link: title ?? text
         default: text
         }
     }
 
+    /// What it is, in a word.
+    var label: String {
+        switch kind {
+        case .text: "Text"
+        case .link: "Link"
+        case .image: isScreenshot == true ? "Screenshot" : "Picture"
+        case .files where files.count > 1: "Files"
+        case .files: files.first?.isFolder == true ? "Folder" : "File"
+        }
+    }
+
+    var symbol: String {
+        switch kind {
+        case .text: "text.alignleft"
+        case .link: "link"
+        case .image: isScreenshot == true ? "camera.viewfinder" : "photo"
+        case .files where files.count > 1: "doc.on.doc"
+        case .files: files.first?.isFolder == true ? "folder" : "doc"
+        }
+    }
+
+    /// Where it was: a screenshot was taken in an app, anything else was copied from one.
+    var origin: String { "\(isScreenshot == true ? "in" : "from") \(source)" }
+
     func matches(_ query: String) -> Bool {
-        query.isEmpty || [text, title ?? "", source, kind == .image ? "Picture" : ""]
+        query.isEmpty || [text, title ?? "", source, label]
             .contains { $0.localizedCaseInsensitiveContains(query) }
     }
 }
@@ -48,9 +74,13 @@ struct ClipFile: Codable, Equatable {
     var path: String
     /// macOS's own number for the file, as a `file:///.file/id=…` address.
     var reference: String?
+    var isFolder: Bool?
 
     init(_ url: URL) {
         path = url.path
+        // An app is a folder too, but nobody thinks of it as one.
+        let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey])
+        isFolder = values?.isDirectory == true && values?.isPackage != true
         // Through CFURL: Swift's URL would turn the reference back into a path.
         reference = CFURLCreateFileReferenceURL(nil, url as CFURL, nil).map { CFURLGetString($0.takeRetainedValue()) as String }
     }
@@ -184,7 +214,6 @@ final class ClipStore: ObservableObject {
         func add(_ clip: Clip) {
             var clip = clip
             clip.source = app?.localizedName ?? "Unknown"
-            clip.sourceID = app?.bundleIdentifier
             insert(clip)
         }
 
@@ -240,6 +269,7 @@ final class ClipStore: ObservableObject {
                   let info = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
                   let width = info[kCGImagePropertyPixelWidth] as? Int,
                   let height = info[kCGImagePropertyPixelHeight] as? Int else { return nil }
+            let screenshot = isScreenshot(CGImageSourceCreateWithData(data as CFData, nil))
             let name = SHA256.hash(data: png).map { String(format: "%02x", $0) }.joined() + ".png"
             do {
                 try makeFolder(folder)
@@ -248,8 +278,16 @@ final class ClipStore: ObservableObject {
                 NSLog("[Orbit] couldn't keep a copied picture: %@", error.localizedDescription)
                 return nil
             }
-            return Clip(kind: .image, imageFile: name, imageWidth: width, imageHeight: height, key: "image:" + name)
+            return Clip(kind: .image, imageFile: name, imageWidth: width, imageHeight: height,
+                        isScreenshot: screenshot, key: "image:" + name)
         }.value
+    }
+
+    /// macOS writes "Screenshot" inside every screenshot it takes.
+    nonisolated private static func isScreenshot(_ source: CGImageSource?) -> Bool {
+        guard let source, let info = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let exif = info[kCGImagePropertyExifDictionary] as? [CFString: Any] else { return false }
+        return exif[kCGImagePropertyExifUserComment] as? String == "Screenshot"
     }
 
     // MARK: Changing the list
@@ -403,6 +441,9 @@ final class ClipStore: ObservableObject {
         } catch {
             NSLog("[Orbit] couldn't read saved clips: %@", error.localizedDescription)
             return
+        }
+        for i in clips.indices where clips[i].kind == .image && clips[i].isScreenshot == nil {
+            clips[i].isScreenshot = Self.isScreenshot(imageURL(clips[i]).flatMap { CGImageSourceCreateWithURL($0 as CFURL, nil) })
         }
         prune()
         sweep()

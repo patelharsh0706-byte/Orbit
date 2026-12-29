@@ -505,7 +505,7 @@ private struct ClipCard: View {
         VStack(alignment: .leading, spacing: 4) {
             top
             content
-                .frame(maxWidth: .infinity, minHeight: 88, alignment: .leading)
+                .frame(maxWidth: .infinity, minHeight: 80, alignment: .leading)
                 .opacity(gone ? 0.6 : 1)
         }
         .padding(.horizontal, 12)
@@ -527,23 +527,29 @@ private struct ClipCard: View {
 
     private var top: some View {
         HStack(spacing: 8) {
-            if let id = clip.sourceID, let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) {
-                Image(nsImage: AppIconCache.icon(for: app)).resizable().frame(width: 16, height: 16)
+            Image(systemName: clip.symbol).font(.system(size: 13, weight: .medium)).foregroundStyle(.primary)
+                .frame(width: 20)
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 8) {
+                    Text(clip.label).font(.system(size: 13, weight: .semibold)).foregroundStyle(.primary)
+                    Spacer(minLength: 4)
+                    if hovered {
+                        icon(clip.pinned ? "pin.slash" : "pin", clip.pinned ? "Unpin  ⌘P" : "Pin  ⌘P") { actions.pin(clip.id) }
+                        icon("trash", "Delete  ⌘⌫") { actions.remove(clip.id) }
+                    } else {
+                        if selected && !gone { Text(verb).fontWeight(.semibold).foregroundStyle(.primary).fixedSize() }
+                        if clip.pinned { Image(systemName: "pin.fill") }
+                    }
+                    if let number { Text("⌘\(number)").frame(minWidth: 20, alignment: .trailing) }
+                }
+                .frame(height: 17) // the buttons are taller, but don't push the line below down
+                Text("\(clip.origin) · \(Self.when(clip.date, now: now))").truncationMode(.middle)
             }
-            Text("\(clip.source) · \(Self.when(clip.date, now: now))").lineLimit(1).truncationMode(.tail)
-            Spacer(minLength: 4)
-            if hovered {
-                icon(clip.pinned ? "pin.slash" : "pin", clip.pinned ? "Unpin  ⌘P" : "Pin  ⌘P") { actions.pin(clip.id) }
-                icon("trash", "Delete  ⌘⌫") { actions.remove(clip.id) }
-            } else {
-                if selected && !gone { Text(verb).fontWeight(.semibold).foregroundStyle(.primary).fixedSize() }
-                if clip.pinned { Image(systemName: "pin.fill") }
-            }
-            if let number { Text("⌘\(number)").frame(minWidth: 20, alignment: .trailing) }
+            .lineLimit(1)
         }
         .font(.system(size: 11))
         .foregroundStyle(.secondary)
-        .frame(height: 24)
+        .frame(height: 32)
     }
 
     private func icon(_ symbol: String, _ help: String, action: @escaping () -> Void) -> some View {
@@ -569,11 +575,11 @@ private struct ClipCard: View {
             }
         case .image:
             if gone {
-                named("Picture", symbol: "photo")
+                named(clip.label, symbol: clip.symbol)
             } else {
                 Color.primary.opacity(0.06)
                     .overlay { if let picture { Image(nsImage: picture).resizable().scaledToFill() } }
-                    .frame(height: 88)
+                    .frame(height: 80)
                     .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                     .task { picture = await store.thumbnail(for: clip) }
             }
@@ -601,15 +607,9 @@ private struct ClipCard: View {
     }
 
     private var spoken: String {
-        let kind = switch clip.kind {
-        case .text: "Text"
-        case .link: "Link"
-        case .image: "Picture"
-        case .files: "File"
-        }
-        let what = clip.kind == .image ? kind : "\(kind): \(clip.name.prefix(200))"
+        let what = clip.kind == .image ? clip.label : "\(clip.label): \(clip.name.prefix(200))"
         return (clip.pinned ? "Pinned. " : "") + what + (gone ? ". Can't be found any more" : "")
-            + ". From \(clip.source), \(Self.when(clip.date, now: now))"
+            + ". \(clip.origin), \(Self.when(clip.date, now: now))"
     }
 
     /// An address without the parts nobody reads.
@@ -690,13 +690,7 @@ private final class ClipFlight {
         self.window = window
         generation += 1
         let generation = generation
-        let symbol = switch clip.kind {
-        case .text: "text.quote"
-        case .link: "link"
-        case .image: "photo"
-        case .files: "folder.fill"
-        }
-        window.contentView = NSHostingView(rootView: GlyphTile(symbol: symbol, tint: Color(red: 0.5, green: 0.38, blue: 0.97), size: 26)
+        window.contentView = NSHostingView(rootView: GlyphTile(symbol: clip.symbol, tint: Color(red: 0.5, green: 0.38, blue: 0.97), size: 26)
             .frame(width: Self.size, height: Self.size))
         window.setFrameOrigin(NSPoint(x: start.x - Self.size / 2, y: start.y - Self.size / 2))
         window.alphaValue = 1

@@ -7,14 +7,14 @@ extension ClipStore {
         func ago(_ minutes: Double) -> Date { Date().addingTimeInterval(-minutes * 60 - 3) }
         return [
             Clip(kind: .text, text: "Running late, start without me. Can you save me a seat near the window?",
-                 key: "1", source: "Messages", sourceID: "com.apple.MobileSMS", date: ago(2)),
+                 key: "1", source: "Messages", date: ago(2)),
             Clip(kind: .text, text: "Acme Ltd, 48 Curtain Road, 2nd floor, London EC2A 3PT",
-                 key: "2", source: "Mail", sourceID: "com.apple.mail", date: ago(4)),
+                 key: "2", source: "Mail", date: ago(4)),
             Clip(kind: .files, text: "Applications", files: [ClipFile(URL(fileURLWithPath: "/Applications"))],
-                 key: "3", source: "Finder", sourceID: "com.apple.finder", date: ago(7)),
+                 key: "3", source: "Finder", date: ago(7)),
             Clip(kind: .link, text: "https://developer.apple.com/design/human-interface-guidelines/panels",
-                 title: "Human Interface Guidelines: Panels", key: "4", source: "Safari", sourceID: "com.apple.Safari", date: ago(19)),
-            Clip(kind: .text, text: "git switch -c clips", key: "5", source: "Terminal", sourceID: "com.apple.Terminal",
+                 title: "Human Interface Guidelines: Panels", key: "4", source: "Safari", date: ago(19)),
+            Clip(kind: .text, text: "git switch -c clips", key: "5", source: "Terminal",
                  date: ago(130), pinned: true),
         ]
     }
@@ -66,6 +66,16 @@ extension ClipStore {
         check("a picture is kept", image?.kind == .image && image?.imageWidth == 40 && image?.imageHeight == 20)
         let small = image == nil ? nil : await store.thumbnail(for: image!)
         check("a picture has a thumbnail", small != nil)
+
+        check("a copied picture isn't called a screenshot", image?.label == "Picture")
+        let shot = NSMutableData()
+        let writer = CGImageDestinationCreateWithData(shot, "public.png" as CFString, 1, nil)!
+        CGImageDestinationAddImage(writer, rep.cgImage!, [kCGImagePropertyExifDictionary: [kCGImagePropertyExifUserComment: "Screenshot"]] as CFDictionary)
+        CGImageDestinationFinalize(writer)
+        await copy { $0.setData(shot as Data, forType: .png) }
+        check("a screenshot is called one", store.clips.first?.label == "Screenshot" && store.clips.first?.origin.hasPrefix("in ") == true)
+        if let clip = store.clips.first { store.remove(clip.id) }
+        copies -= 1
 
         await copy { $0.setString("first", forType: .string) }
         check("copying again moves it to the top", store.clips.count == 4 && store.clips[0].text == "first" && copies == 5)
