@@ -10,7 +10,8 @@ struct SettingsView: View {
     @ObservedObject var shortcuts: ShortcutManager
     @ObservedObject var updates: Updates
     var clips: ClipStore?
-    @State private var isRecording = false
+    private enum Recording { case ring, clips }
+    @State private var recording: Recording?
     @State private var monitor: Any?
     @State private var accessibility = AXIsProcessTrusted()
     @State private var screenRecording = CGPreflightScreenCaptureAccess()
@@ -36,20 +37,13 @@ struct SettingsView: View {
             }
 
             Section("Shortcut") {
-                LabeledContent("Open Orbit") {
-                    HStack {
-                        Button(isRecording ? "Press keys…" : shortcuts.combo.displayString) {
-                            isRecording ? stopRecording() : startRecording()
-                        }
-                        .frame(minWidth: 110)
-                        Button("Reset") { shortcuts.resetToDefault() }
-                            .disabled(shortcuts.combo == .default)
+                shortcutRow("Open Orbit", .ring, shortcuts.combo, standard: .default, error: shortcuts.registrationError)
+                if let clips {
+                    ClipsShortcut(clips: clips) {
+                        shortcutRow("Open Clips", .clips, shortcuts.clipsCombo, standard: .clips, error: shortcuts.clipsError)
                     }
                 }
-                if let error = shortcuts.registrationError {
-                    Text(error).foregroundStyle(.red).font(.callout)
-                }
-                Text(isRecording
+                Text(recording != nil
                      ? "Press the new shortcut, using at least one of ⌃ ⌥ ⌘. Esc cancels."
                      : "Click the shortcut to change it. The keys below follow your choice.")
                     .font(.footnote)
@@ -116,6 +110,23 @@ struct SettingsView: View {
             screenRecording = CGPreflightScreenCaptureAccess()
         }
         .onDisappear(perform: stopRecording)
+    }
+
+    @ViewBuilder
+    private func shortcutRow(_ title: String, _ which: Recording, _ combo: KeyCombo, standard: KeyCombo, error: String?) -> some View {
+        LabeledContent(title) {
+            HStack {
+                Button(recording == which ? "Press keys…" : combo.displayString) {
+                    let wasRecording = recording == which
+                    stopRecording()
+                    if !wasRecording { startRecording(which) }
+                }
+                .frame(minWidth: 110)
+                Button("Reset") { save(standard, for: which) }
+                    .disabled(combo == standard)
+            }
+        }
+        if let error { Text(error).foregroundStyle(.red).font(.callout) }
     }
 
     private var header: some View {
@@ -203,14 +214,21 @@ struct SettingsView: View {
 
     // MARK: - Recording a new shortcut
 
-    private func startRecording() {
-        isRecording = true
+    private func save(_ combo: KeyCombo, for which: Recording) {
+        switch which {
+        case .ring: shortcuts.update(combo)
+        case .clips: shortcuts.updateClips(combo)
+        }
+    }
+
+    private func startRecording(_ which: Recording) {
+        recording = which
         shortcuts.suspend()
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             if event.keyCode == UInt16(kVK_Escape) {
                 stopRecording()
             } else if let combo = KeyCombo(event: event) {
-                shortcuts.update(combo)
+                save(combo, for: which)
                 stopRecording()
             }
             return nil
@@ -218,12 +236,20 @@ struct SettingsView: View {
     }
 
     private func stopRecording() {
-        guard isRecording else { return }
+        guard recording != nil else { return }
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
-        isRecording = false
+        recording = nil
         shortcuts.resume()
     }
+}
+
+/// The Clips shortcut's row, there only while Clips is on.
+private struct ClipsShortcut<Row: View>: View {
+    @ObservedObject var clips: ClipStore
+    @ViewBuilder let row: Row
+
+    var body: some View { if clips.isOn { row } }
 }
 
 /// Clips: on or off, and emptying it.

@@ -50,8 +50,10 @@ You can change the shortcut under **Settings…** in Orbit's menu bar menu.
 
 Everything you copy is kept: text, links, pictures, files and folders.
 
-1. Copy as usual with ⌘C. The copy flies into the Orbit icon.
-2. Click the Orbit icon in the menu bar, then **Clips**. The panel slides in from the right edge.
+1. Copy as usual, with ⌘C or a Copy button. The copy flies into the Orbit icon. Text an app puts on
+   the clipboard by itself, such as dictation, is kept without the animation.
+2. Press **⌥V**, or click the Orbit icon in the menu bar, then **Clips**. The panel slides in from the
+   right edge. ⌥V closes it again, and **Settings…** can change the shortcut.
 3. Click a clip. It's pasted into the app you're in.
 
 Type to search. ↑ ↓ and Return, or ⌘1 to ⌘9, work too. Point at a clip to pin it (⌘P) or delete

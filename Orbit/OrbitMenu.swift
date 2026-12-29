@@ -61,8 +61,13 @@ final class OrbitMenu: NSObject {
         updates.$canCheck.sink { [model] in model.canCheck = $0 }.store(in: &watching)
         shortcuts.$combo.sink { [model] in model.shortcut = $0.displayString }.store(in: &watching)
 
-        clips.store.onCopy = { [weak self] clip in
-            guard let self, let window = self.item?.button?.window else { return }
+        shortcuts.$clipsCombo.sink { [model] in model.clipsShortcut = $0.displayString }.store(in: &watching)
+        clips.store.$isOn.sink { [shortcuts] in shortcuts.setClipsKey($0) }.store(in: &watching)
+        shortcuts.onClips = { [weak self] in self?.toggleClips() }
+
+        // Only a copy made by hand flies to the icon. One an app made by itself is kept quietly.
+        clips.store.onCopy = { [weak self] clip, byHand in
+            guard byHand, let self, let window = self.item?.button?.window else { return }
             self.clips.fly(clip, to: window.frame) { [icon = self.icon] in icon.gulps += 1 }
         }
 
@@ -126,6 +131,15 @@ final class OrbitMenu: NSObject {
     private func openClips() {
         guard let screen = item?.button?.window?.screen ?? NSScreen.main else { return }
         run { $0.clips.show(on: screen) }
+    }
+
+    /// The Clips shortcut: the panel slides in on the screen the pointer is on, or out again.
+    private func toggleClips() {
+        if clips.isShown { return clips.hide() }
+        let mouse = NSEvent.mouseLocation
+        guard let screen = NSScreen.screens.first(where: { NSMouseInRect(mouse, $0.frame, false) }) ?? NSScreen.main else { return }
+        controller.dismiss()
+        if model.shown { run { $0.clips.show(on: screen) } } else { clips.show(on: screen) }
     }
 
     private func show() {
@@ -252,6 +266,7 @@ final class OrbitPanelModel: ObservableObject {
     @Published var shown = false
     @Published var canCheck = false
     @Published var shortcut = "⌥Space"
+    @Published var clipsShortcut = "⌥V"
     @Published var maxHeight: CGFloat = 900
     /// The card's height as laid out, so clicks on the clear margin around it can close the panel.
     var cardHeight: CGFloat = 0
@@ -346,7 +361,7 @@ struct OrbitPanelView: View {
     private var card: some View {
         VStack(spacing: 10) {
             header
-            ClipsRow(store: clips, open: actions.clips)
+            ClipsRow(store: clips, shortcut: model.clipsShortcut, open: actions.clips)
             TransitMenuView(transit: transit, close: actions.close)
             FocusSection(focus: focus)
             footer

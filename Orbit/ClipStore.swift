@@ -1,4 +1,6 @@
 import AppKit
+import ApplicationServices
+import Carbon.HIToolbox
 import CryptoKit
 
 /// One thing you copied: text, a link, a picture, or files and folders.
@@ -122,14 +124,20 @@ final class ClipStore: ObservableObject {
     /// Whether Orbit keeps what you copy. Turning it off deletes what it kept.
     @Published private(set) var isOn: Bool
 
-    /// Called after something new is copied (not when Orbit itself puts a clip back).
-    var onCopy: ((Clip) -> Void)?
+    /// Called after something new is copied (not when Orbit itself puts a clip back). `byHand` is
+    /// true for ⌘C or a click on Copy, false when an app filled the clipboard by itself, as
+    /// dictation apps do.
+    var onCopy: ((_ clip: Clip, _ byHand: Bool) -> Void)?
 
     private let pasteboard: NSPasteboard
     private let folder: URL
     private let remembersSwitch: Bool
     private var lastChange: Int
     private var timer: Timer?
+    private var clickMonitor: Any?
+    private var keyMonitor: Any?
+    /// A copy that shows up before this moment was made by hand.
+    private var byHandUntil = Date.distantPast
     private var saveTask: Task<Void, Never>?
     private var removed: Clip?
     private let disk = DispatchQueue(label: "orbit.clips.disk", qos: .utility)
@@ -183,6 +191,9 @@ final class ClipStore: ObservableObject {
         } else {
             timer?.invalidate()
             timer = nil
+            [clickMonitor, keyMonitor].compactMap { $0 }.forEach(NSEvent.removeMonitor)
+            clickMonitor = nil
+            keyMonitor = nil
             clear()
         }
     }
@@ -200,23 +211,72 @@ final class ClipStore: ObservableObject {
         timer.tolerance = 0.1
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
+        // Tests say when a copy is by hand themselves; real clicks and keys would confuse them.
+        if remembersSwitch { watchHands() }
+    }
+
+    /// Notices ⌘C and clicks, the two ways to copy by hand. The clipboard doesn't say who changed it.
+    private func watchHands() {
+        if clickMonitor == nil {
+            clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp]) { [weak self] e in
+                MainActor.assumeIsolated {
+                    guard Self.isReal(e) else { return }
+                    // Pressing: anything already on the clipboard came before this click.
+                    if e.type == .leftMouseDown { self?.check() } else { self?.expectCopy(within: 0.7) }
+                }
+            }
+        }
+        // macOS only passes on keys once Orbit has the Accessibility permission.
+        if keyMonitor == nil, AXIsProcessTrusted() {
+            keyMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] e in
+                MainActor.assumeIsolated {
+                    if Self.isCopyKey(e) { self?.expectCopy(within: 1.5) }
+                }
+            }
+        }
+    }
+
+    /// ⌘C pressed on a keyboard.
+    static func isCopyKey(_ e: NSEvent) -> Bool {
+        guard e.modifierFlags.intersection([.command, .option, .control, .shift]) == .command, isReal(e) else { return false }
+        let typed = e.charactersIgnoringModifiers?.lowercased() ?? ""
+        // Layouts without Latin letters (Russian, Greek…) copy with the key where C is.
+        return typed == "c" || (!typed.allSatisfy(\.isASCII) && Int(e.keyCode) == kVK_ANSI_C)
+    }
+
+    /// Whether a person did it. Events sent by another app carry that app's process number.
+    private static func isReal(_ e: NSEvent) -> Bool {
+        e.cgEvent?.getIntegerValueField(.eventSourceUnixProcessID) ?? 0 == 0
+    }
+
+    /// Something was just done that may be a copy. Looks at the clipboard sooner than the next turn
+    /// too, so the copy is told apart from one an app makes a moment later.
+    func expectCopy(within seconds: TimeInterval) {
+        byHandUntil = max(byHandUntil, Date().addingTimeInterval(seconds))
+        for delay in [0.08, 0.2, 0.4, 0.65] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                MainActor.assumeIsolated { if let self, self.isOn { self.check() } }
+            }
+        }
     }
 
     private func check() {
         let change = pasteboard.changeCount
         guard change != lastChange else { return }
         lastChange = change
+        let byHand = Date() < byHandUntil
+        if remembersSwitch, keyMonitor == nil { watchHands() } // allowed since launch, perhaps
         let app = NSWorkspace.shared.frontmostApplication
         // The app may still be writing: apps empty the clipboard first, then fill it.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) { [weak self] in
             MainActor.assumeIsolated {
                 guard let self, self.isOn, self.pasteboard.changeCount == change else { return }
-                self.read(from: app)
+                self.read(from: app, byHand: byHand)
             }
         }
     }
 
-    private func read(from app: NSRunningApplication?) {
+    private func read(from app: NSRunningApplication?, byHand: Bool) {
         let types = pasteboard.types ?? []
         guard !types.isEmpty, !types.contains(where: { Self.skipped.contains($0.rawValue) }) else { return }
 
@@ -224,7 +284,7 @@ final class ClipStore: ObservableObject {
             var clip = clip
             clip.source = app?.localizedName ?? "Unknown"
             clip.sourceID = app?.bundleIdentifier
-            insert(clip)
+            insert(clip, byHand: byHand)
         }
 
         let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
@@ -303,7 +363,7 @@ final class ClipStore: ObservableObject {
     // MARK: Changing the list
 
     /// Copying the same thing again brings it back to the top instead of adding it twice.
-    private func insert(_ clip: Clip) {
+    private func insert(_ clip: Clip, byHand: Bool) {
         var clip = clip
         if let old = clips.firstIndex(where: { $0.key == clip.key }) {
             clip.id = clips[old].id
@@ -314,10 +374,14 @@ final class ClipStore: ObservableObject {
         clips.insert(clip, at: clips.firstIndex { $0.date <= clip.date } ?? clips.count)
         prune()
         save()
-        onCopy?(clip)
+        #if DEBUG
+        NSLog("[Orbit] clip kept: byHand=%d from=%@ keys=%d", byHand ? 1 : 0, clip.source, keyMonitor == nil ? 0 : 1)
+        #endif
+        onCopy?(clip, byHand)
     }
 
     func prune() {
+        expireBackup()
         let cutoff = Date().addingTimeInterval(-Self.lifetime)
         var kept = 0
         let left = clips.filter { clip in
@@ -443,14 +507,26 @@ final class ClipStore: ObservableObject {
     // MARK: Disk
 
     private var index: URL { folder.appendingPathComponent("clips.json") }
+    /// The saved file as it was the last time some of it couldn't be read. Kept for 7 days.
+    private var backup: URL { folder.appendingPathComponent("clips-backup.json") }
+
+    /// A saved clip, or nil when this version of Orbit can't read it.
+    private struct SavedClip: Decodable {
+        let clip: Clip?
+        init(from decoder: Decoder) throws { clip = try? Clip(from: decoder) }
+    }
 
     private func load() {
         guard let data = try? Data(contentsOf: index) else { return }
-        do {
-            clips = try JSONDecoder().decode([Clip].self, from: data)
-        } catch {
-            NSLog("[Orbit] couldn't read saved clips: %@", error.localizedDescription)
-            return
+        // One clip that can't be read (saved by a newer Orbit, say) must not cost you the others.
+        let saved = try? JSONDecoder().decode([SavedClip].self, from: data)
+        clips = saved?.compactMap(\.clip) ?? []
+        if saved == nil || clips.count < saved!.count {
+            NSLog("[Orbit] couldn't read all saved clips: kept %d, backing up the file", clips.count)
+            // Before anything is saved over it.
+            do { try Self.save(data, to: backup) } catch {
+                NSLog("[Orbit] couldn't back up clips: %@", error.localizedDescription)
+            }
         }
         for i in clips.indices where clips[i].kind == .image && clips[i].isScreenshot == nil {
             clips[i].isScreenshot = Self.isScreenshot(imageURL(clips[i]).flatMap { CGImageSourceCreateWithURL($0 as CFURL, nil) })
@@ -481,13 +557,25 @@ final class ClipStore: ObservableObject {
         }
     }
 
-    /// Deletes pictures no clip uses any more. New ones are left alone: their clip may be on its way.
+    private func expireBackup() {
+        let backup = backup
+        disk.async {
+            guard let made = (try? FileManager.default.attributesOfItem(atPath: backup.path))?[.modificationDate] as? Date,
+                  made.timeIntervalSinceNow < -Self.lifetime else { return }
+            try? FileManager.default.removeItem(at: backup)
+        }
+    }
+
+    /// Deletes pictures no clip uses any more, in the list or in the backup. New ones are left
+    /// alone: their clip may be on its way.
     private func sweep() {
-        let used = Set((clips + [removed].compactMap { $0 }).compactMap(\.imageFile)), folder = folder
+        let used = Set((clips + [removed].compactMap { $0 }).compactMap(\.imageFile)), folder = folder, backup = backup
         disk.async {
             let fm = FileManager.default
+            let backedUp = (try? Data(contentsOf: backup)).map { String(decoding: $0, as: UTF8.self) } ?? ""
             let files = (try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
-            for file in files where file.pathExtension == "png" && !used.contains(file.lastPathComponent) {
+            for file in files where file.pathExtension == "png" && !used.contains(file.lastPathComponent)
+                && !backedUp.contains(file.lastPathComponent) {
                 let made = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
                 if let made, made.timeIntervalSinceNow > -10 { continue }
                 try? fm.removeItem(at: file)

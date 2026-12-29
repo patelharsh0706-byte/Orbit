@@ -119,6 +119,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 NSApp.terminate(nil)
             }
         }
+        // `-clipsKeyTest`: the Clips shortcut opens the panel, then closes it, then quit.
+        if UserDefaults.standard.bool(forKey: "clipsKeyTest") {
+            Task {
+                try? await Task.sleep(for: .milliseconds(1500))
+                for (step, shown) in [("opens", true), ("closes", false)] {
+                    let sent = shortcuts.pressClipsForTest()
+                    try? await Task.sleep(for: .milliseconds(500))
+                    NSLog("[Orbit] clips key %@: %@ (%@)", step, sent && clips.isShown == shown ? "ok" : "FAIL", shortcuts.clipsCombo.displayString)
+                }
+                NSApp.terminate(nil)
+            }
+        }
         // `-panelShot <file>`: open the menu bar panel for a moment, picture it, then quit.
         if let file = UserDefaults.standard.string(forKey: "panelShot") {
             let transitOn = UserDefaults.standard.bool(forKey: "panelShotTransit")

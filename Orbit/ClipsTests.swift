@@ -1,5 +1,6 @@
 #if DEBUG
 import AppKit
+import Carbon.HIToolbox
 
 extension ClipStore {
     /// Made-up clips for pictures of the panel.
@@ -42,7 +43,8 @@ extension ClipStore {
         board.setString("before Orbit", forType: .string)
         var store = ClipStore(pasteboard: board, folder: kept)
         var copies = 0
-        store.onCopy = { _ in copies += 1 }
+        var byHand: [Bool] = []
+        store.onCopy = { copies += 1; byHand.append($1) }
         store.start()
         await copy { $0.setString("first", forType: .string); $0.setData(Data("{\\rtf1 first}".utf8), forType: .rtf) }
         check("text is kept, with its formatting", store.clips.count == 1 && store.clips[0].text == "first" && store.clips[0].rtf != nil)
@@ -76,16 +78,34 @@ extension ClipStore {
         check("a screenshot is called one", store.clips.first?.label == "Screenshot" && store.clips.first?.origin.hasPrefix("in ") == true)
         if let clip = store.clips.first { store.remove(clip.id) }
         copies -= 1
+        byHand.removeLast()
 
         await copy { $0.setString("first", forType: .string) }
         check("copying again moves it to the top", store.clips.count == 4 && store.clips[0].text == "first" && copies == 5)
+
+        check("an app filling the clipboard isn't a copy by hand", byHand == Array(repeating: false, count: 5))
+        store.expectCopy(within: 0.7)
+        await copy { $0.setString("first", forType: .string) }
+        check("a copy right after ⌘C or a click is by hand", byHand.last == true && copies == 6)
+        await copy { $0.setString("first", forType: .string) }
+        check("a later one by an app isn't", byHand.last == false && copies == 7)
+        func key(_ code: Int, _ flags: CGEventFlags, from pid: Int64 = 0) -> Bool {
+            guard let e = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(code), keyDown: true) else { return false }
+            e.flags = flags
+            e.setIntegerValueField(.eventSourceUnixProcessID, value: pid)
+            return NSEvent(cgEvent: e).map(ClipStore.isCopyKey) ?? false
+        }
+        check("⌘C is a copy key", key(kVK_ANSI_C, .maskCommand))
+        check("other keys aren't", !key(kVK_ANSI_C, []) && !key(kVK_ANSI_V, .maskCommand) && !key(kVK_ANSI_C, [.maskCommand, .maskShift])
+              && !key(kVK_Function, .maskSecondaryFn))
+        check("⌘C sent by another app isn't", !key(kVK_ANSI_C, .maskCommand, from: 123))
 
         for (kind, type) in [(Clip.Kind.link, NSPasteboard.PasteboardType.string), (.image, .png), (.files, .fileURL)] {
             guard let clip = store.clips.first(where: { $0.kind == kind }) else { check("put back \(kind)", false); continue }
             check("put back \(kind.rawValue)", store.putBack(clip.id) && board.data(forType: type) != nil)
         }
         try? await Task.sleep(for: .milliseconds(900))
-        check("putting back isn't a new copy", copies == 5 && store.clips.count == 4)
+        check("putting back isn't a new copy", copies == 7 && store.clips.count == 4)
 
         guard let fileClip = store.clips.first(where: { $0.kind == .files }) else { return false }
         let renamed = files.appendingPathComponent("Deck final.pdf")
@@ -107,6 +127,50 @@ extension ClipStore {
         check("clips survive a restart, with pins", store.clips.count == 4 && store.clips.first { $0.id == last }?.pinned == true)
         let mode = (try? fm.attributesOfItem(atPath: kept.appendingPathComponent("clips.json").path))?[.posixPermissions] as? Int
         check("only you can read the file", mode == 0o600)
+
+        // A saved file with a kind of clip this version doesn't know, as a newer Orbit might leave.
+        let mixed = folder.appendingPathComponent("mixed"), index = mixed.appendingPathComponent("clips.json")
+        let backup = mixed.appendingPathComponent("clips-backup.json"), picture = mixed.appendingPathComponent("unknown.png")
+        try? fm.createDirectory(at: mixed, withIntermediateDirectories: true)
+        var unknown = Clip(kind: .image, imageFile: "unknown.png", key: "unknown")
+        unknown.date = Date().addingTimeInterval(-60)
+        let pinned = Clip(kind: .text, text: "pinned address", key: "text:pinned address", date: Date().addingTimeInterval(-120), pinned: true)
+        let original = String(decoding: (try? JSONEncoder().encode([unknown, pinned])) ?? Data(), as: UTF8.self)
+            .replacingOccurrences(of: "\"kind\":\"image\"", with: "\"kind\":\"hologram\"")
+        try? Data(original.utf8).write(to: index)
+        try? Data("png".utf8).write(to: picture)
+        try? fm.setAttributes([.modificationDate: Date().addingTimeInterval(-60)], ofItemAtPath: picture.path)
+        func reopen() -> ClipStore {
+            let store = ClipStore(pasteboard: board, folder: mixed)
+            store.start()
+            return store
+        }
+        var damaged = reopen()
+        check("a clip it can't read doesn't cost the others", original.contains("hologram") && damaged.clips.map(\.text) == ["pinned address"])
+        await copy { $0.setString("copied after", forType: .string) }
+        damaged.finish()
+        damaged = reopen()
+        check("they are still there after the next copy and a restart", damaged.clips.map(\.text) == ["copied after", "pinned address"]
+              && damaged.clips.last?.pinned == true)
+        damaged.finish()
+        check("the file it couldn't read is backed up", (try? String(contentsOf: backup, encoding: .utf8)) == original)
+        check("only you can read the backup", (try? fm.attributesOfItem(atPath: backup.path))?[.posixPermissions] as? Int == 0o600)
+        check("pictures in the backup are kept", fm.fileExists(atPath: picture.path))
+        try? fm.setAttributes([.modificationDate: Date().addingTimeInterval(-8 * 24 * 3600)], ofItemAtPath: backup.path)
+        damaged.prune()
+        damaged.finish()
+        check("the backup goes after 7 days", !fm.fileExists(atPath: backup.path))
+
+        let half = (try? Data(contentsOf: index)).map { $0.prefix($0.count / 2) } ?? Data()
+        try? half.write(to: index)
+        damaged = reopen()
+        await copy { $0.setString("after the damage", forType: .string) }
+        damaged.finish()
+        check("a half-written file is backed up before it's replaced", !half.isEmpty && (try? Data(contentsOf: backup)) == half
+              && damaged.clips.map(\.text) == ["after the damage"])
+        damaged.setOn(false)
+        damaged.finish()
+        check("turning off deletes the backup too", !fm.fileExists(atPath: mixed.path))
 
         var many = (0..<60).map { Clip(kind: .text, text: "\($0)", key: "\($0)", date: Date().addingTimeInterval(-Double($0))) }
         many[59].pinned = true

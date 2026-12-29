@@ -241,7 +241,7 @@ final class ClipsController {
 
     // MARK: Copying
 
-    /// A copy flies from the pointer into Orbit's icon, so you learn where to find it.
+    /// A copy made by hand flies from the pointer into Orbit's icon, so you learn where to find it.
     func fly(_ clip: Clip, to icon: NSRect, landed: @escaping @MainActor () -> Void) {
         flight.fly(clip, to: icon, landed: landed)
     }
@@ -648,6 +648,7 @@ private struct ClipCard: View {
 /// The first row of Orbit's menu: the last thing you copied, and the way into the Clips panel.
 struct ClipsRow: View {
     @ObservedObject var store: ClipStore
+    let shortcut: String
     let open: () -> Void
     @State private var hovered = false
 
@@ -660,6 +661,9 @@ struct ClipsRow: View {
                     Text(subtitle).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
                 }
                 Spacer(minLength: 6)
+                if store.isOn {
+                    Text(shortcut).font(.system(size: 11.5, weight: .medium)).foregroundStyle(.secondary).fixedSize()
+                }
                 Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
                     .offset(x: hovered ? 3 : 0)
                     .padding(.trailing, 5)
@@ -684,7 +688,7 @@ struct ClipsRow: View {
 
 // MARK: - A copy flying to the icon
 
-/// A little tile that flies from the pointer into Orbit's menu bar icon when you copy.
+/// A little tile that flies from the pointer into Orbit's menu bar icon when you copy by hand.
 @MainActor
 private final class ClipFlight {
     private var window: NSWindow?
