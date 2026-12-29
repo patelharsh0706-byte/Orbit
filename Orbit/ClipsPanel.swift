@@ -543,13 +543,20 @@ private struct ClipCard: View {
                     if let number { Text("⌘\(number)").frame(minWidth: 20, alignment: .trailing) }
                 }
                 .frame(height: 17) // the buttons are taller, but don't push the line below down
-                Text("\(clip.origin) · \(Self.when(clip.date, now: now))").truncationMode(.middle)
+                HStack(spacing: 4) {
+                    Text(clip.originWord)
+                    if let app = clip.sourceApp {
+                        Image(nsImage: AppIconCache.icon(for: app)).resizable().frame(width: 16, height: 16)
+                    }
+                    Text("\(clip.source) · \(Self.when(clip.date, now: now))").truncationMode(.middle)
+                }
+                .frame(height: 16)
             }
             .lineLimit(1)
         }
         .font(.system(size: 11))
         .foregroundStyle(.secondary)
-        .frame(height: 32)
+        .frame(height: 34)
     }
 
     private func icon(_ symbol: String, _ help: String, action: @escaping () -> Void) -> some View {

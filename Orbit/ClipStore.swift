@@ -26,6 +26,8 @@ struct Clip: Identifiable, Codable, Equatable {
     var key: String
     /// The app in front when it was copied.
     var source = ""
+    /// Its bundle ID, for its icon. Nil in some clips saved by early builds.
+    var sourceID: String?
     var date = Date()
     var pinned = false
 
@@ -61,7 +63,14 @@ struct Clip: Identifiable, Codable, Equatable {
     }
 
     /// Where it was: a screenshot was taken in an app, anything else was copied from one.
-    var origin: String { "\(isScreenshot == true ? "in" : "from") \(source)" }
+    var origin: String { "\(originWord) \(source)" }
+    var originWord: String { isScreenshot == true ? "in" : "from" }
+
+    /// Where the app is, for its icon: by its ID, or by name when the clip has none.
+    @MainActor var sourceApp: URL? {
+        if let sourceID { return NSWorkspace.shared.urlForApplication(withBundleIdentifier: sourceID) }
+        return NSWorkspace.shared.runningApplications.first { $0.localizedName == source }?.bundleURL
+    }
 
     func matches(_ query: String) -> Bool {
         query.isEmpty || [text, title ?? "", source, label]
@@ -214,6 +223,7 @@ final class ClipStore: ObservableObject {
         func add(_ clip: Clip) {
             var clip = clip
             clip.source = app?.localizedName ?? "Unknown"
+            clip.sourceID = app?.bundleIdentifier
             insert(clip)
         }
 

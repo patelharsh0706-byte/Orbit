@@ -7,14 +7,14 @@ extension ClipStore {
         func ago(_ minutes: Double) -> Date { Date().addingTimeInterval(-minutes * 60 - 3) }
         return [
             Clip(kind: .text, text: "Running late, start without me. Can you save me a seat near the window?",
-                 key: "1", source: "Messages", date: ago(2)),
+                 key: "1", source: "Messages", sourceID: "com.apple.MobileSMS", date: ago(2)),
             Clip(kind: .text, text: "Acme Ltd, 48 Curtain Road, 2nd floor, London EC2A 3PT",
-                 key: "2", source: "Mail", date: ago(4)),
+                 key: "2", source: "Mail", sourceID: "com.apple.mail", date: ago(4)),
             Clip(kind: .files, text: "Applications", files: [ClipFile(URL(fileURLWithPath: "/Applications"))],
-                 key: "3", source: "Finder", date: ago(7)),
+                 key: "3", source: "Finder", sourceID: "com.apple.finder", date: ago(7)),
             Clip(kind: .link, text: "https://developer.apple.com/design/human-interface-guidelines/panels",
-                 title: "Human Interface Guidelines: Panels", key: "4", source: "Safari", date: ago(19)),
-            Clip(kind: .text, text: "git switch -c clips", key: "5", source: "Terminal",
+                 title: "Human Interface Guidelines: Panels", key: "4", source: "Safari", sourceID: "com.apple.Safari", date: ago(19)),
+            Clip(kind: .text, text: "git switch -c clips", key: "5", source: "Terminal", sourceID: "com.apple.Terminal",
                  date: ago(130), pinned: true),
         ]
     }
