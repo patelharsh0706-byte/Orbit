@@ -25,12 +25,10 @@ Config/Signing.local.xcconfig
 *.pem
 *.key
 
-# Local tool settings
+# Claude Code: skills and agents in .claude/ are shared; these stay on this Mac
 .claude/settings.local.json
 .claude/launch.json
+.claude/worktrees/
 
 # macOS
 .DS_Store
-
-# Claude Code local settings
-.claude/

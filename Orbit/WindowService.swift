@@ -14,64 +14,6 @@ struct OpenWindow: Identifiable, Equatable {
     var thumbnail: NSImage?
 }
 
-/// Where a picked window should go.
-enum WindowLayout: String, CaseIterable {
-    case front, left, right, full, center
-
-    var title: String {
-        switch self {
-        case .front: "Bring to Front"
-        case .left: "Left Half"
-        case .right: "Right Half"
-        case .full: "Fill Screen"
-        case .center: "Center"
-        }
-    }
-
-    /// The area the window takes on its screen, as fractions (top-left origin), drawn as the
-    /// option's picture. `center` keeps the window's size, so its picture is only indicative.
-    var unitRect: CGRect? {
-        switch self {
-        case .front: nil
-        case .left: CGRect(x: 0, y: 0, width: 0.5, height: 1)
-        case .right: CGRect(x: 0.5, y: 0, width: 0.5, height: 1)
-        case .full: CGRect(x: 0, y: 0, width: 1, height: 1)
-        case .center: CGRect(x: 0.2, y: 0.15, width: 0.6, height: 0.7)
-        }
-    }
-}
-
-/// How Window Tile arranges the windows on one screen.
-enum TileLayout: Codable, Hashable {
-    case columns(Int)
-    case grid2x2
-
-    var slotCount: Int {
-        switch self {
-        case .columns(let count): count
-        case .grid2x2: 4
-        }
-    }
-
-    var title: String {
-        switch self {
-        case .columns(let count): "\(count) Columns"
-        case .grid2x2: "Grid 2×2"
-        }
-    }
-
-    /// Each slot's area on the screen, as fractions (top-left origin), in slot order.
-    var unitRects: [CGRect] {
-        switch self {
-        case .columns(let count):
-            (0..<count).map { CGRect(x: Double($0) / Double(count), y: 0, width: 1 / Double(count), height: 1) }
-        case .grid2x2:
-            [CGRect(x: 0, y: 0, width: 0.5, height: 0.5), CGRect(x: 0.5, y: 0, width: 0.5, height: 0.5),
-             CGRect(x: 0, y: 0.5, width: 0.5, height: 0.5), CGRect(x: 0.5, y: 0.5, width: 0.5, height: 0.5)]
-        }
-    }
-}
-
 /// Lists open windows with live thumbnails (ScreenCaptureKit, needs Screen Recording) and
 /// moves / raises them (Accessibility). Only public APIs.
 @MainActor
