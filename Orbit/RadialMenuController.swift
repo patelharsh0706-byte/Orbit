@@ -85,6 +85,10 @@ final class RadialMenuController {
     private let transit: TransitService
     /// Set by the app delegate once Focus exists.
     var focus: FocusService?
+    /// Set at launch; Settings can turn it off and empty it.
+    var clips: ClipStore?
+    /// Closes the ring and slides the Clips panel in. Set by Orbit's menu, which owns the panel.
+    var openClips: (() -> Void)?
 
     init(state: AppState, service: SystemControlService, shortcuts: ShortcutManager, updates: Updates,
          transit: TransitService) {
@@ -177,6 +181,11 @@ final class RadialMenuController {
     }
 
     #if DEBUG
+    var isShown: Bool { state.isPresented }
+
+    /// Chooses Clips in the open ring, as a click would.
+    func chooseClipsForTest() { state.selected = .clips; activate(.clips) }
+
     /// Writes pictures of the Settings window: the top, and scrolled to the bottom.
     func renderSettings(to directory: URL) async {
         showSettings()
@@ -212,7 +221,7 @@ final class RadialMenuController {
             )
             window.title = "Orbit Settings"
             window.isReleasedWhenClosed = false
-            window.contentView = NSHostingView(rootView: SettingsView(shortcuts: shortcuts, updates: updates))
+            window.contentView = NSHostingView(rootView: SettingsView(shortcuts: shortcuts, updates: updates, clips: clips))
             window.center()
             settingsWindow = window
         }
@@ -534,6 +543,8 @@ final class RadialMenuController {
             guard let focus else { return }
             focus.toggle()
             finish(with: focus.isOn ? "Focus on" : "Focus off")
+        case .clips:
+            openClips?()
         case .settings:
             state.query = ""
             state.options = settingsPanes.options(matching: "")

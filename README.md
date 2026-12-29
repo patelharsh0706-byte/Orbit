@@ -19,7 +19,7 @@ window walks you through the shortcut and permissions on first launch.
 Orbit asks only for what a feature needs. **Settings…** in its menu shows each one's status,
 and its **Open** button lists Orbit in the right System Settings pane, ready to switch on.
 
-- **Accessibility**: brightness, media keys, moving and tiling windows, Transit and Focus.
+- **Accessibility**: brightness, media keys, moving and tiling windows, Transit, Focus and pasting clips.
 - **Screen Recording**: window previews in Windows and Window Tile. Quit and reopen Orbit after
   allowing it. Thumbnails are only shown in the ring, never saved or uploaded.
 - **Automation**: song info for Spotify and Music. macOS asks the first time you open Media.
@@ -46,6 +46,24 @@ Needs Xcode 16 or later.
 
 You can change the shortcut under **Settings…** in Orbit's menu bar menu.
 
+## Clips
+
+Everything you copy is kept: text, links, pictures, files and folders.
+
+1. Copy as usual, with ⌘C or a Copy button. The copy flies into the Orbit icon. Text an app puts on
+   the clipboard by itself, such as dictation, is kept without the animation.
+2. Press **⌥V**, or click the Orbit icon in the menu bar, then **Clips**. The panel slides in from the
+   right edge. ⌥V closes it again, and **Settings…** can change the shortcut.
+3. Click a clip. It's pasted into the app you're in.
+
+Type to search. ↑ ↓ and Return, or ⌘1 to ⌘9, work too. Point at a clip to pin it (⌘P) or delete
+it (⌘⌫). Pasting needs Accessibility permission; without it, a click copies the clip instead.
+
+Orbit keeps the last 50 copies for 7 days, and pinned ones until you unpin them. They stay in
+`~/Library/Application Support/Orbit/Clips` on your Mac, readable only by your account, and are
+not encrypted. Copies that a password manager marks as passwords are skipped. **Settings…** turns
+Clips off, which deletes what it kept.
+
 ## Segments
 
 - **Volume**: scroll to change the system volume.
@@ -56,6 +74,7 @@ You can change the shortcut under **Settings…** in Orbit's menu bar menu.
 - **Window Tile**: arrange this screen in columns or a grid, picking which window goes where. Untile puts them back; Clean Space hides the rest.
 - **Transit**: every window full screen, in one line. Swipe with two fingers or press ⌥S to move along it.
 - **Focus**: pick windows in Orbit's menu bar panel; they come forward, side by side or tiled, and everything else is blurred. Turning it off puts them back.
+- **Clips**: the ring closes and the Clips panel slides in, with what you copied.
 - **Settings**: Mac System Settings panes, recently used first. Type to filter.
 
 ## Files
@@ -73,6 +92,7 @@ You can change the shortcut under **Settings…** in Orbit's menu bar menu.
 | `SystemControlService.swift` | Volume, brightness and app launching |
 | `WindowService.swift` | Window list, thumbnails, layouts and tiling |
 | `OrbitMenu.swift`, `GlassKit.swift` | Menu bar icon, its glass panel and the panel's controls |
+| `ClipStore.swift`, `ClipsPanel.swift` | Clips: watching the clipboard, keeping copies, and the side panel |
 | `TransitService.swift`, `TransitStrip.swift` | Transit: the line of full-screen windows and its icon strip |
 | `FocusService.swift`, `FocusTiling.swift`, `FocusOverlay.swift`, `FocusMenu.swift` | Focus: picking and tiling windows, the blur, and its settings |
 | `Updates.swift` | Updates through Sparkle |

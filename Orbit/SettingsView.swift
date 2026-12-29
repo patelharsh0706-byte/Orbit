@@ -9,7 +9,9 @@ import SwiftUI
 struct SettingsView: View {
     @ObservedObject var shortcuts: ShortcutManager
     @ObservedObject var updates: Updates
-    @State private var isRecording = false
+    var clips: ClipStore?
+    private enum Recording { case ring, clips }
+    @State private var recording: Recording?
     @State private var monitor: Any?
     @State private var accessibility = AXIsProcessTrusted()
     @State private var screenRecording = CGPreflightScreenCaptureAccess()
@@ -35,20 +37,13 @@ struct SettingsView: View {
             }
 
             Section("Shortcut") {
-                LabeledContent("Open Orbit") {
-                    HStack {
-                        Button(isRecording ? "Press keys…" : shortcuts.combo.displayString) {
-                            isRecording ? stopRecording() : startRecording()
-                        }
-                        .frame(minWidth: 110)
-                        Button("Reset") { shortcuts.resetToDefault() }
-                            .disabled(shortcuts.combo == .default)
+                shortcutRow("Open Orbit", .ring, shortcuts.combo, standard: .default, error: shortcuts.registrationError)
+                if let clips {
+                    ClipsShortcut(clips: clips) {
+                        shortcutRow("Open Clips", .clips, shortcuts.clipsCombo, standard: .clips, error: shortcuts.clipsError)
                     }
                 }
-                if let error = shortcuts.registrationError {
-                    Text(error).foregroundStyle(.red).font(.callout)
-                }
-                Text(isRecording
+                Text(recording != nil
                      ? "Press the new shortcut, using at least one of ⌃ ⌥ ⌘. Esc cancels."
                      : "Click the shortcut to change it. The keys below follow your choice.")
                     .font(.footnote)
@@ -80,9 +75,11 @@ struct SettingsView: View {
                 }
             }
 
+            if let clips { ClipsSettings(clips: clips) }
+
             Section("Permissions") {
                 permission("Accessibility", granted: accessibility,
-                           detail: "Brightness, media keys, moving and tiling windows",
+                           detail: "Brightness, media keys, moving and tiling windows, pasting clips",
                            pane: "Privacy_Accessibility") {
                     // Adds Orbit to the Accessibility list so the user only has to flip its switch.
                     let prompt = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
@@ -113,6 +110,23 @@ struct SettingsView: View {
             screenRecording = CGPreflightScreenCaptureAccess()
         }
         .onDisappear(perform: stopRecording)
+    }
+
+    @ViewBuilder
+    private func shortcutRow(_ title: String, _ which: Recording, _ combo: KeyCombo, standard: KeyCombo, error: String?) -> some View {
+        LabeledContent(title) {
+            HStack {
+                Button(recording == which ? "Press keys…" : combo.displayString) {
+                    let wasRecording = recording == which
+                    stopRecording()
+                    if !wasRecording { startRecording(which) }
+                }
+                .frame(minWidth: 110)
+                Button("Reset") { save(standard, for: which) }
+                    .disabled(combo == standard)
+            }
+        }
+        if let error { Text(error).foregroundStyle(.red).font(.callout) }
     }
 
     private var header: some View {
@@ -171,6 +185,7 @@ struct SettingsView: View {
         case .tile: "Arrange this screen in columns or a grid. Untile puts it back."
         case .transit: "Every window fills the screen in one line. ⌥S or a two-finger swipe brings the next."
         case .focus: "Blur everything but the window you're in. Pick more windows from Orbit's menu."
+        case .clips: "What you copied, newest first. Click one to paste it."
         case .settings: "Jump to a System Settings pane. Type to filter."
         }
     }
@@ -200,14 +215,21 @@ struct SettingsView: View {
 
     // MARK: - Recording a new shortcut
 
-    private func startRecording() {
-        isRecording = true
+    private func save(_ combo: KeyCombo, for which: Recording) {
+        switch which {
+        case .ring: shortcuts.update(combo)
+        case .clips: shortcuts.updateClips(combo)
+        }
+    }
+
+    private func startRecording(_ which: Recording) {
+        recording = which
         shortcuts.suspend()
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             if event.keyCode == UInt16(kVK_Escape) {
                 stopRecording()
             } else if let combo = KeyCombo(event: event) {
-                shortcuts.update(combo)
+                save(combo, for: which)
                 stopRecording()
             }
             return nil
@@ -215,10 +237,47 @@ struct SettingsView: View {
     }
 
     private func stopRecording() {
-        guard isRecording else { return }
+        guard recording != nil else { return }
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
-        isRecording = false
+        recording = nil
         shortcuts.resume()
+    }
+}
+
+/// The Clips shortcut's row, there only while Clips is on.
+private struct ClipsShortcut<Row: View>: View {
+    @ObservedObject var clips: ClipStore
+    @ViewBuilder let row: Row
+
+    var body: some View { if clips.isOn { row } }
+}
+
+/// Clips: on or off, and emptying it.
+private struct ClipsSettings: View {
+    @ObservedObject var clips: ClipStore
+    @State private var asking = false
+    @State private var turningOff = false
+
+    var body: some View {
+        Section("Clips") {
+            Toggle("Keep what I copy", isOn: Binding(get: { clips.isOn }, set: { on in
+                if on || clips.clips.isEmpty { clips.setOn(on) } else { turningOff = true; asking = true }
+            }))
+            LabeledContent("\(clips.clips.count) clip\(clips.clips.count == 1 ? "" : "s") kept") {
+                Button("Delete All…") { turningOff = false; asking = true }
+                    .disabled(clips.clips.isEmpty)
+            }
+            Text("The last \(ClipStore.limit) things you copied, for 7 days. Pinned ones stay. They're kept only on this Mac, and copies marked as passwords are skipped.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+        .confirmationDialog(turningOff ? "Turn off Clips and delete what it kept?" : "Delete all clips?", isPresented: $asking) {
+            Button(turningOff ? "Turn Off and Delete" : "Delete All", role: .destructive) {
+                if turningOff { clips.setOn(false) } else { clips.clear() }
+            }
+        } message: {
+            Text("Pinned clips are deleted too. This can't be undone.")
+        }
     }
 }

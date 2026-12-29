@@ -9,6 +9,7 @@ struct KeyCombo: Codable, Equatable {
     var keyLabel: String
 
     static let `default` = KeyCombo(keyCode: UInt32(kVK_Space), carbonModifiers: UInt32(optionKey), keyLabel: "Space")
+    static let clips = KeyCombo(keyCode: UInt32(kVK_ANSI_V), carbonModifiers: UInt32(optionKey), keyLabel: "V")
 
     var displayString: String { modifierSymbols + keyLabel }
 
@@ -64,14 +65,18 @@ struct KeyCombo: Codable, Equatable {
     }
 }
 
-/// Registers the global activation shortcut with the Carbon hot-key API
+/// Registers the global shortcuts, one for the ring and one for the Clips panel, with the Carbon hot-key API
 /// (public, works without Accessibility permission, and consumes the keystroke).
 @MainActor
 final class ShortcutManager: ObservableObject {
     @Published private(set) var combo: KeyCombo
     @Published private(set) var registrationError: String?
+    @Published private(set) var clipsCombo: KeyCombo
+    @Published private(set) var clipsError: String?
 
     var onTrigger: (() -> Void)?
+    /// The Clips shortcut: opens the panel, or closes it.
+    var onClips: (() -> Void)?
     /// The shortcut plus ⇧, pressed while holding the shortcut's modifiers (hold mode only).
     var onStepBack: (() -> Void)?
     /// The shortcut's modifiers + Z, pressed while holding (hold mode only): go back a level.
@@ -84,21 +89,24 @@ final class ShortcutManager: ObservableObject {
     private var stepBackRef: EventHotKeyRef?
     private var backRef: EventHotKeyRef?
     private var transitRefs: [EventHotKeyRef] = []
+    private var clipsRef: EventHotKeyRef?
+    private var clipsEnabled = false
     private static let triggerID: UInt32 = 1
     private static let stepBackID: UInt32 = 2
     private static let backID: UInt32 = 3
     private static let transitNextID: UInt32 = 4
     private static let transitPreviousID: UInt32 = 5
+    private static let clipsID: UInt32 = 6
     private var handlerRef: EventHandlerRef?
     private static let defaultsKey = "activationShortcut"
+    private static let clipsKey = "clipsShortcut"
 
     init() {
-        if let data = UserDefaults.standard.data(forKey: Self.defaultsKey),
-           let saved = try? JSONDecoder().decode(KeyCombo.self, from: data) {
-            combo = saved
-        } else {
-            combo = .default
+        func saved(_ key: String) -> KeyCombo? {
+            UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode(KeyCombo.self, from: $0) }
         }
+        combo = saved(Self.defaultsKey) ?? .default
+        clipsCombo = saved(Self.clipsKey) ?? .clips
         installHandler()
         register()
     }
@@ -109,13 +117,35 @@ final class ShortcutManager: ObservableObject {
             UserDefaults.standard.set(data, forKey: Self.defaultsKey)
         }
         register()
+        registerClips() // the two may have become the same, or stopped being
     }
 
     func resetToDefault() { update(.default) }
 
-    /// Temporarily releases the hot key so the recorder can capture the same combo.
-    func suspend() { unregister() }
-    func resume() { register() }
+    func updateClips(_ newCombo: KeyCombo) {
+        clipsCombo = newCombo
+        if let data = try? JSONEncoder().encode(newCombo) {
+            UserDefaults.standard.set(data, forKey: Self.clipsKey)
+        }
+        registerClips()
+    }
+
+    /// The Clips shortcut is only taken from other apps while Clips is on.
+    func setClipsKey(_ enabled: Bool) {
+        clipsEnabled = enabled
+        registerClips()
+    }
+
+    /// Temporarily releases the hot keys so the recorder can capture the same combo.
+    func suspend() {
+        unregister()
+        unregisterClips()
+    }
+
+    func resume() {
+        register()
+        registerClips()
+    }
 
     /// While Orbit is held open, also listen for the shortcut + ⇧ to step backwards and the
     /// modifiers + Z to go back. Registered only for the hold so they aren't taken from other apps.
@@ -161,11 +191,44 @@ final class ShortcutManager: ObservableObject {
         registrationError = status == noErr ? nil : "\(combo.displayString) is unavailable (error \(status)). Try another shortcut."
     }
 
+    private func registerClips() {
+        unregisterClips()
+        clipsError = nil
+        guard clipsEnabled else { return }
+        guard clipsCombo.keyCode != combo.keyCode || clipsCombo.carbonModifiers != combo.carbonModifiers else {
+            clipsError = "\(clipsCombo.displayString) already opens Orbit. Try another shortcut."
+            return
+        }
+        let status = RegisterEventHotKey(clipsCombo.keyCode, clipsCombo.carbonModifiers, Self.hotKeyID(Self.clipsID),
+                                         GetApplicationEventTarget(), 0, &clipsRef)
+        if status != noErr { clipsError = "\(clipsCombo.displayString) is unavailable (error \(status)). Try another shortcut." }
+    }
+
+    private func unregisterClips() {
+        if let clipsRef { UnregisterEventHotKey(clipsRef) }
+        clipsRef = nil
+    }
+
     private func unregister() {
         if let hotKeyRef { UnregisterEventHotKey(hotKeyRef) }
         hotKeyRef = nil
         endHold()
     }
+
+    #if DEBUG
+    /// Sends Orbit the event macOS sends when the Clips shortcut is pressed. False when it isn't registered.
+    func pressClipsForTest() -> Bool {
+        guard clipsRef != nil else { return false }
+        var event: EventRef?
+        CreateEvent(nil, OSType(kEventClassKeyboard), UInt32(kEventHotKeyPressed), 0, 0, &event)
+        guard let event else { return false }
+        defer { ReleaseEvent(event) }
+        var id = Self.hotKeyID(Self.clipsID)
+        SetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID),
+                          MemoryLayout<EventHotKeyID>.size, &id)
+        return SendEventToEventTarget(event, GetApplicationEventTarget()) == noErr
+    }
+    #endif
 
     private func installHandler() {
         var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
@@ -181,6 +244,7 @@ final class ShortcutManager: ObservableObject {
                 switch hotKey.id {
                 case ShortcutManager.stepBackID: manager.onStepBack?()
                 case ShortcutManager.backID: manager.onBack?()
+                case ShortcutManager.clipsID: manager.onClips?()
                 case ShortcutManager.transitNextID: manager.onTransitNext?()
                 case ShortcutManager.transitPreviousID: manager.onTransitPrevious?()
                 default: manager.onTrigger?()
