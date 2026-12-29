@@ -21,6 +21,24 @@ commands. The README lists the features and which file does what. This repo is p
 - Build only what was asked. Mention other problems you notice; don't fix them unasked.
 - When something is blocked, stop and name what blocks it. Don't try round after round.
 
+## Orbit stays local
+
+- What people do on their Mac stays there. Orbit makes two kinds of internet request: Sparkle's
+  update check and Spotify's album cover. Don't add another, and never add analytics.
+- Never log or share clip contents, window titles, file names or typed text.
+
+## Review risky changes
+
+Before you call a change ready, have the `orbit-reviewer` agent review it, starting fresh, if it:
+
+- saves, changes or deletes people's data, or touches the clipboard;
+- touches permissions, entitlements, updates, the internet, logs, AppleScript, or keyboard and
+  mouse watching;
+- is big: 10 or more files, or 400 or more changed lines.
+
+Fix what it marks *Must fix* and review again. Put its last report in the pull request. If the same
+problem survives two rounds, stop and tell the owner. Skip the review for small, safe changes.
+
 ## Never
 
 - Merge a pull request or push to `main`.
