@@ -1,0 +1,36 @@
+# Builds Orbit on a Mac and runs its tests, for every pull request.
+# Uses no secrets and signs nothing. scripts/check.sh runs the same check on your own Mac.
+name: mac-ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mac-ci:
+    name: mac-ci
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build and test
+        run: scripts/check.sh
+
+      - name: Keep the log if it failed
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: check-log
+          path: build/check/check.log
+          retention-days: 7

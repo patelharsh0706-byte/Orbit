@@ -8,17 +8,35 @@
 
 /* Begin PBXBuildFile section */
 		A10000000000000000000020 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000022 /* Sparkle */; };
+		A10000000000000000000030 /* Layouts.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000031 /* Layouts.swift */; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		A1000000000000000000003B /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A10000000000000000000009 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A10000000000000000000006;
+			remoteInfo = Orbit;
+		};
+/* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
 		A10000000000000000000001 /* Orbit.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Orbit.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A10000000000000000000010 /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Signing.xcconfig; path = Config/Signing.xcconfig; sourceTree = "<group>"; };
+		A10000000000000000000031 /* Layouts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Layouts.swift; path = Orbit/Layouts.swift; sourceTree = "<group>"; };
+		A10000000000000000000032 /* OrbitTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = OrbitTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		A10000000000000000000002 /* Orbit */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = Orbit;
+			sourceTree = "<group>";
+		};
+		A10000000000000000000033 /* OrbitTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = OrbitTests;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -39,6 +57,8 @@
 			isa = PBXGroup;
 			children = (
 				A10000000000000000000002 /* Orbit */,
+				A10000000000000000000033 /* OrbitTests */,
+				A10000000000000000000031 /* Layouts.swift */,
 				A10000000000000000000010 /* Signing.xcconfig */,
 				A10000000000000000000005 /* Products */,
 			);
@@ -48,6 +68,7 @@
 			isa = PBXGroup;
 			children = (
 				A10000000000000000000001 /* Orbit.app */,
+				A10000000000000000000032 /* OrbitTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -78,6 +99,25 @@
 			productReference = A10000000000000000000001 /* Orbit.app */;
 			productType = "com.apple.product-type.application";
 		};
+		A10000000000000000000034 /* OrbitTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A10000000000000000000035 /* Build configuration list for PBXNativeTarget "OrbitTests" */;
+			buildPhases = (
+				A10000000000000000000036 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				A1000000000000000000003A /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				A10000000000000000000033 /* OrbitTests */,
+			);
+			name = OrbitTests;
+			productName = OrbitTests;
+			productReference = A10000000000000000000032 /* OrbitTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -106,6 +146,7 @@
 			projectRoot = "";
 			targets = (
 				A10000000000000000000006 /* Orbit */,
+				A10000000000000000000034 /* OrbitTests */,
 			);
 		};
 /* End PBXProject section */
@@ -128,7 +169,23 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A10000000000000000000036 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000000000000000000030 /* Layouts.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		A1000000000000000000003A /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A10000000000000000000006 /* Orbit */;
+			targetProxy = A1000000000000000000003B /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		A1000000000000000000000C /* Debug */ = {
@@ -224,6 +281,30 @@
 			};
 			name = Release;
 		};
+		A10000000000000000000037 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.easycontrol.orbit.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		A10000000000000000000038 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.easycontrol.orbit.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -241,6 +322,15 @@
 			buildConfigurations = (
 				A1000000000000000000000E /* Debug */,
 				A1000000000000000000000F /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A10000000000000000000035 /* Build configuration list for PBXNativeTarget "OrbitTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A10000000000000000000037 /* Debug */,
+				A10000000000000000000038 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
