@@ -397,7 +397,7 @@ struct ClipsPanelView: View {
     private var search: some View {
         TextField("Search", text: $model.query)
             .textFieldStyle(.plain)
-            .font(.system(size: 15))
+            .font(.system(size: 13))
             .focused($searching)
             .padding(.horizontal, 16)
             .frame(height: 40)
@@ -408,9 +408,9 @@ struct ClipsPanelView: View {
 
     private var permission: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Orbit can't paste for you yet").font(.system(size: 13, weight: .semibold))
+            Text("Orbit can't paste for you yet").font(.system(size: 12, weight: .semibold))
             Text("Turn it on in System Settings. Until then, click a clip to copy it, then press ⌘V.")
-                .font(.system(size: 13)).fixedSize(horizontal: false, vertical: true)
+                .font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
             small("Open System Settings", action: actions.allowPasting)
         }
         .padding(12)
@@ -421,7 +421,7 @@ struct ClipsPanelView: View {
 
     private func small(_ title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(title).font(.system(size: 13, weight: .semibold))
+            Text(title).font(.system(size: 12, weight: .semibold))
                 .padding(.horizontal, 12).frame(height: 26)
                 .glassCapsule(lit: true)
                 .contentShape(Capsule())
@@ -440,7 +440,7 @@ struct ClipsPanelView: View {
                 Text("No clips match “\(model.query.trimmingCharacters(in: .whitespaces))”.")
             }
         }
-        .font(.system(size: 15))
+        .font(.system(size: 13))
         .multilineTextAlignment(.center)
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -475,7 +475,7 @@ struct ClipsPanelView: View {
 
     private func noteRow(_ note: ClipsPanelModel.Note) -> some View {
         HStack(spacing: 12) {
-            Text(note.text).font(.system(size: 13)).lineLimit(3)
+            Text(note.text).font(.system(size: 12)).lineLimit(3)
             Spacer(minLength: 0)
             if note.undo { small("Undo", action: actions.undo) }
         }
@@ -500,12 +500,16 @@ private struct ClipCard: View {
     @State private var hovered = false
     @State private var picture: NSImage?
 
+    /// The text is soft, so clips sit in the glass. The one you point at or select turns full strength.
+    private var ink: Color { .primary.opacity(hovered || selected ? 1 : 0.8) }
+
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
         VStack(alignment: .leading, spacing: 4) {
             top
             content
                 .frame(maxWidth: .infinity, minHeight: 80, alignment: .leading)
+                .foregroundStyle(ink)
                 .opacity(gone ? 0.6 : 1)
         }
         .padding(.horizontal, 12)
@@ -513,6 +517,7 @@ private struct ClipCard: View {
         .padding(.bottom, 12)
         .glass(20, lit: hovered || selected)
         .overlay { if selected { shape.strokeBorder(Color.accentColor, lineWidth: 2) } }
+        .animation(.easeOut(duration: 0.12), value: selected)
         .contentShape(shape)
         .onHover { h in withAnimation(.easeOut(duration: 0.12)) { hovered = h } }
         .onTapGesture { actions.use(clip.id) }
@@ -531,7 +536,7 @@ private struct ClipCard: View {
                 .frame(width: 20)
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 8) {
-                    Text(clip.label).font(.system(size: 13, weight: .semibold)).foregroundStyle(.primary)
+                    Text(clip.label).font(.system(size: 12, weight: .semibold)).foregroundStyle(ink)
                     Spacer(minLength: 4)
                     if hovered {
                         icon(clip.pinned ? "pin.slash" : "pin", clip.pinned ? "Unpin  ⌘P" : "Pin  ⌘P") { actions.pin(clip.id) }
@@ -573,12 +578,12 @@ private struct ClipCard: View {
         case .text:
             // Only what can show: a card never lays out a whole long document.
             Text(clip.text.prefix(400).trimmingCharacters(in: .whitespacesAndNewlines))
-                .font(.system(size: 15)).lineLimit(4)
+                .font(.system(size: 13)).lineLimit(5)
         case .link:
             VStack(alignment: .leading, spacing: 2) {
-                if let title = clip.title { Text(title).font(.system(size: 15, weight: .semibold)).lineLimit(2) }
-                Text(Self.short(clip.text)).font(.system(size: clip.title == nil ? 15 : 13)).lineLimit(2)
-                    .foregroundStyle(clip.title == nil ? .primary : .secondary)
+                if let title = clip.title { Text(title).font(.system(size: 13, weight: .semibold)).lineLimit(2) }
+                Text(Self.short(clip.text)).font(.system(size: clip.title == nil ? 13 : 12)).lineLimit(2)
+                    .foregroundStyle(clip.title == nil ? ink : .secondary)
             }
         case .image:
             if gone {
@@ -603,11 +608,11 @@ private struct ClipCard: View {
                 Image(systemName: symbol).font(.system(size: 26)).frame(width: 40, height: 40)
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(name).font(.system(size: 15, weight: .semibold)).lineLimit(2).truncationMode(.middle)
+                Text(name).font(.system(size: 13, weight: .semibold)).lineLimit(2).truncationMode(.middle)
                 if gone {
-                    Text("Can't be found any more").font(.system(size: 13))
+                    Text("Can't be found any more").font(.system(size: 12))
                 } else if clip.files.count > 1 {
-                    Text(clip.text).font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(1)
+                    Text(clip.text).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
         }
