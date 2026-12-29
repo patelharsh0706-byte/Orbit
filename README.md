@@ -74,6 +74,7 @@ Clips off, which deletes what it kept.
 - **Window Tile**: arrange this screen in columns or a grid, picking which window goes where. Untile puts them back; Clean Space hides the rest.
 - **Transit**: every window full screen, in one line. Swipe with two fingers or press ⌥S to move along it.
 - **Focus**: pick windows in Orbit's menu bar panel; they come forward, side by side or tiled, and everything else is blurred. Turning it off puts them back.
+- **Clips**: the ring closes and the Clips panel slides in, with what you copied.
 - **Settings**: Mac System Settings panes, recently used first. Type to filter.
 
 ## Files

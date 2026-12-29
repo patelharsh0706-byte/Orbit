@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The radial segments, in clockwise order starting at the top.
 enum Segment: Int, CaseIterable, Identifiable {
-    case volume, brightness, apps, media, windows, tile, transit, focus, settings
+    case volume, brightness, apps, media, windows, tile, transit, focus, clips, settings
 
     var id: Int { rawValue }
 
@@ -16,6 +16,7 @@ enum Segment: Int, CaseIterable, Identifiable {
         case .tile: "Window Tile"
         case .transit: "Transit"
         case .focus: "Focus"
+        case .clips: "Clips"
         case .settings: "Settings"
         }
     }
@@ -30,6 +31,7 @@ enum Segment: Int, CaseIterable, Identifiable {
         case .tile: "rectangle.split.3x1"
         case .transit: "arrow.left.and.right.square"
         case .focus: "circle.lefthalf.filled"
+        case .clips: "doc.on.clipboard.fill"
         case .settings: "gearshape.fill"
         }
     }

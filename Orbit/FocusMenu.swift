@@ -460,6 +460,9 @@ extension FocusService {
         ringState.selected = .focus
         write(RadialMenuView(state: ringState).background(Color(red: 0.33, green: 0.4, blue: 0.48)),
               to: folder.appendingPathComponent("ring-focus.png"))
+        ringState.selected = .clips
+        write(RadialMenuView(state: ringState).background(Color(red: 0.33, green: 0.4, blue: 0.48)),
+              to: folder.appendingPathComponent("ring-clips.png"))
         for (name, near, timing) in [("icon-rest", 0.0, false), ("icon-near", 1.0, false), ("icon-session", 0.4, true)] {
             let focus = FocusService()
             focus.loadPreview(on: timing)

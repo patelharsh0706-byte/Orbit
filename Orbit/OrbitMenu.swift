@@ -64,6 +64,7 @@ final class OrbitMenu: NSObject {
         shortcuts.$clipsCombo.sink { [model] in model.clipsShortcut = $0.displayString }.store(in: &watching)
         clips.store.$isOn.sink { [shortcuts] in shortcuts.setClipsKey($0) }.store(in: &watching)
         shortcuts.onClips = { [weak self] in self?.toggleClips() }
+        controller.openClips = { [weak self] in self?.toggleClips() }
 
         // Only a copy made by hand flies to the icon. One an app made by itself is kept quietly.
         clips.store.onCopy = { [weak self] clip, byHand in

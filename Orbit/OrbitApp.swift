@@ -119,6 +119,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 NSApp.terminate(nil)
             }
         }
+        // `-clipsRingTest`: Clips in the ring closes the ring and opens the panel, then quit.
+        if UserDefaults.standard.bool(forKey: "clipsRingTest") {
+            Task {
+                try? await Task.sleep(for: .milliseconds(1500))
+                controller.present()
+                try? await Task.sleep(for: .milliseconds(500))
+                let opened = controller.isShown
+                controller.chooseClipsForTest()
+                try? await Task.sleep(for: .milliseconds(700))
+                NSLog("[Orbit] clips ring: opened=%d closed=%d panel=%d", opened ? 1 : 0, controller.isShown ? 0 : 1, clips.isShown ? 1 : 0)
+                NSApp.terminate(nil)
+            }
+        }
         // `-clipsKeyTest`: the Clips shortcut opens the panel, then closes it, then quit.
         if UserDefaults.standard.bool(forKey: "clipsKeyTest") {
             Task {
