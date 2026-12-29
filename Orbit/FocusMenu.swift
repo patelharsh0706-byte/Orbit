@@ -65,6 +65,7 @@ struct FocusSection: View {
 
     private var subtitle: String {
         guard focus.isOn else { return "Blur everything but the window you're in" }
+        if focus.windows.isEmpty { return "No windows to pick yet" }
         if !focus.isBlurring { return "Pick windows below to keep sharp" }
         if focus.isTiming { return "\(focus.mode.title) · \(OrbitIconView.clock(focus.remaining)) left" }
         return "\(focus.mode.title) · everything else is quiet"
@@ -83,12 +84,14 @@ struct FocusSection: View {
 
     private var windowsCard: some View {
         let picked = focus.picked.filter { id in focus.windows.contains { $0.id == id } }
+        let list = tiles
         return VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Windows").font(.system(size: 12.5, weight: .semibold))
-                    Text(picked.isEmpty ? "Pick the windows to keep sharp · nothing is blurred yet"
-                                        : "\(picked.count) picked · these stay sharp, plus the one you're in")
+                    Text(list.isEmpty ? "None on screen. Open one, or bring back one you minimised or hid."
+                         : picked.isEmpty ? "Pick the windows to keep sharp · nothing is blurred yet"
+                         : "\(picked.count) picked · these stay sharp, plus the one you're in")
                         .font(.system(size: 11)).foregroundStyle(.secondary)
                         .lineLimit(2, reservesSpace: true)
                 }
@@ -107,10 +110,7 @@ struct FocusSection: View {
                 .disabled(picked.isEmpty)
                 .animation(Glass.spring, value: picked.isEmpty)
             }
-            let list = tiles
-            if list.isEmpty {
-                Text("No windows open.").font(.system(size: 11)).foregroundStyle(.secondary)
-            } else {
+            if !list.isEmpty {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: Self.columns), spacing: 8) {
                     ForEach(list) { w in tile(w, in: list) }
                 }
