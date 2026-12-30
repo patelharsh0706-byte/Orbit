@@ -61,7 +61,8 @@ it (⌘⌫). Pasting needs Accessibility permission; without it, a click copies 
 
 Orbit keeps the last 50 copies for 7 days, and pinned ones until you unpin them. They stay in
 `~/Library/Application Support/Orbit/Clips` on your Mac, readable only by your account, and are
-not encrypted. Copies that a password manager marks as passwords are skipped. **Settings…** turns
+not encrypted. Time Machine leaves them out, so clips can't be restored from a backup. Copies that a
+password manager marks as passwords are skipped. **Settings…** turns
 Clips off, which deletes what it kept.
 
 ## Segments

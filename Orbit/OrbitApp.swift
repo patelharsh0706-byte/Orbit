@@ -26,7 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                            focus: focus, clips: clips)
     let focus = FocusService()
     let clips = ClipsController(store: ClipStore())
-    private(set) lazy var onboarding = OnboardingWindowController(shortcuts: shortcuts) { [weak self] in
+    private(set) lazy var onboarding = OnboardingWindowController(shortcuts: shortcuts, clips: clips.store) { [weak self] in
         self?.controller.toggle()
     }
 
@@ -169,7 +169,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         #endif
-        if onboarding.isFirstLaunch { onboarding.show() }
+        onboarding.showAtLaunch()
     }
 
     /// Quitting puts every window back where it was before Transit.

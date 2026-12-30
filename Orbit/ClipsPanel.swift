@@ -48,7 +48,12 @@ final class ClipsController {
         panel.orderFrontRegardless()
         panel.makeKey()
         Glass.tap()
-        DispatchQueue.main.async { [model] in withAnimation(ClipsPanelView.slide) { model.shown = true } }
+        let generation = hideGeneration
+        DispatchQueue.main.async { [weak self] in
+            // Closed again before it slid in: don't mark it as shown, or it couldn't be opened.
+            guard let self, self.hideGeneration == generation else { return }
+            withAnimation(ClipsPanelView.slide) { self.model.shown = true }
+        }
 
         let outside: (NSEvent) -> Void = { [weak self] _ in MainActor.assumeIsolated { self?.hide() } }
         let clicks: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]

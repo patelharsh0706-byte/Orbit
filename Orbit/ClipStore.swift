@@ -140,6 +140,9 @@ final class ClipStore: ObservableObject {
     private var byHandUntil = Date.distantPast
     private var saveTask: Task<Void, Never>?
     private var removed: Clip?
+    /// A picture younger than this may still be waiting for its clip, so a clean-up leaves it alone.
+    private let settling: TimeInterval
+    private var sweepAgain: Task<Void, Never>?
     private let disk = DispatchQueue(label: "orbit.clips.disk", qos: .utility)
     private let thumbnails = NSCache<NSString, NSImage>()
 
@@ -158,8 +161,9 @@ final class ClipStore: ObservableObject {
     }
 
     /// `folder` is given only by tests, which then also leave the real on/off switch alone.
-    init(pasteboard: NSPasteboard = .general, folder: URL? = nil) {
+    init(pasteboard: NSPasteboard = .general, folder: URL? = nil, settling: TimeInterval = 10) {
         self.pasteboard = pasteboard
+        self.settling = settling
         self.folder = folder ?? Self.defaultFolder
         remembersSwitch = folder == nil
         isOn = folder != nil || UserDefaults.standard.object(forKey: Self.switchKey) as? Bool ?? true
@@ -518,6 +522,7 @@ final class ClipStore: ObservableObject {
 
     private func load() {
         guard let data = try? Data(contentsOf: index) else { return }
+        Self.keepOutOfBackups(folder) // kept by an Orbit that didn't do this yet
         // One clip that can't be read (saved by a newer Orbit, say) must not cost you the others.
         let saved = try? JSONDecoder().decode([SavedClip].self, from: data)
         clips = saved?.compactMap(\.clip) ?? []
@@ -567,26 +572,48 @@ final class ClipStore: ObservableObject {
     }
 
     /// Deletes pictures no clip uses any more, in the list or in the backup. New ones are left
-    /// alone: their clip may be on its way.
+    /// alone, as their clip may be on its way, and looked at again once they've settled.
     private func sweep() {
-        let used = Set((clips + [removed].compactMap { $0 }).compactMap(\.imageFile)), folder = folder, backup = backup
-        disk.async {
+        let used = Set((clips + [removed].compactMap { $0 }).compactMap(\.imageFile)), folder = folder, backup = backup, settling = settling
+        disk.async { [weak self] in
+            var tooNew = false
             let fm = FileManager.default
             let backedUp = (try? Data(contentsOf: backup)).map { String(decoding: $0, as: UTF8.self) } ?? ""
             let files = (try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
             for file in files where file.pathExtension == "png" && !used.contains(file.lastPathComponent)
                 && !backedUp.contains(file.lastPathComponent) {
                 let made = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
-                if let made, made.timeIntervalSinceNow > -10 { continue }
+                if let made, made.timeIntervalSinceNow > -settling { tooNew = true; continue }
                 try? fm.removeItem(at: file)
             }
+            if tooNew { Task { @MainActor in self?.sweepLater() } }
         }
     }
 
-    /// Only your account can open the folder and what's in it.
+    private func sweepLater() {
+        sweepAgain?.cancel()
+        sweepAgain = Task { [weak self, settling] in
+            try? await Task.sleep(for: .seconds(settling + 0.5))
+            guard !Task.isCancelled else { return }
+            self?.sweep()
+        }
+    }
+
+    /// Only your account can open the folder and what's in it, and Time Machine leaves it out.
     nonisolated private static func makeFolder(_ folder: URL) throws {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true,
                                                 attributes: [.posixPermissions: 0o700])
+        keepOutOfBackups(folder)
+    }
+
+    nonisolated private static func keepOutOfBackups(_ folder: URL) {
+        // Always marked, through a new URL: a used one remembers the answer for a folder deleted since.
+        var folder = URL(fileURLWithPath: folder.path, isDirectory: true)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        do { try folder.setResourceValues(values) } catch {
+            NSLog("[Orbit] couldn't keep clips out of backups: %@", error.localizedDescription)
+        }
     }
 
     nonisolated private static func save(_ data: Data, to url: URL) throws {

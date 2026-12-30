@@ -7,8 +7,10 @@ import SwiftUI
 @MainActor
 final class OnboardingWindowController: NSObject, NSWindowDelegate {
     private static let completedKey = "onboardingCompleted"
+    private static let clipsSeenKey = "clipsPageSeen"
 
     private let shortcuts: ShortcutManager
+    private let clips: ClipStore
     private let openRing: () -> Void
     private var window: NSWindow?
     private var model: OnboardingModel?
@@ -16,19 +18,36 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
     private var pageWatch: AnyCancellable?
     private var bubbleRetries = 0
 
-    init(shortcuts: ShortcutManager, openRing: @escaping () -> Void) {
+    init(shortcuts: ShortcutManager, clips: ClipStore, openRing: @escaping () -> Void) {
         self.shortcuts = shortcuts
+        self.clips = clips
         self.openRing = openRing
     }
 
-    var isFirstLaunch: Bool { !UserDefaults.standard.bool(forKey: Self.completedKey) }
+    enum LaunchPages { case all, clipsOnly }
 
-    func show() {
+    /// What opens by itself at launch: everything the first time; after that, the Clips page once,
+    /// for people who had Orbit before Clips started keeping what they copy.
+    static func atLaunch(finished: Bool, clipsSeen: Bool, clipsOn: Bool) -> LaunchPages? {
+        if !finished { return .all }
+        return clipsOn && !clipsSeen ? .clipsOnly : nil
+    }
+
+    func showAtLaunch() {
+        let defaults = UserDefaults.standard
+        guard let pages = Self.atLaunch(finished: defaults.bool(forKey: Self.completedKey),
+                                        clipsSeen: defaults.bool(forKey: Self.clipsSeenKey), clipsOn: clips.isOn) else { return }
+        show(pages)
+    }
+
+    func show(_ pages: LaunchPages = .all) {
+        // The whole welcome was asked for while only the Clips page is open.
+        if pages == .all, model?.clipsOnly == true { window?.close() }
         if window == nil {
-            let model = OnboardingModel(shortcuts: shortcuts)
+            let model = OnboardingModel(shortcuts: shortcuts, clips: clips, clipsOnly: pages == .clipsOnly)
             model.onFinish = { [weak self] in
                 self?.window?.close()
-                self?.openRing()
+                if pages == .all { self?.openRing() }
             }
             let window = NSWindow(
                 contentRect: CGRect(origin: .zero, size: OnboardingView.size),
@@ -49,7 +68,7 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
             self.model = model
             #if DEBUG
             // `-onboardingPage <1-8>`: open straight on that page.
-            if let page = OnboardingModel.Page(rawValue: UserDefaults.standard.integer(forKey: "onboardingPage") - 1) {
+            if pages == .all, let page = OnboardingModel.Page(rawValue: UserDefaults.standard.integer(forKey: "onboardingPage") - 1) {
                 model.page = page
             }
             #endif
@@ -72,6 +91,7 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) {
         UserDefaults.standard.set(true, forKey: Self.completedKey)
+        UserDefaults.standard.set(true, forKey: Self.clipsSeenKey)
         pageWatch = nil
         bubble?.orderOut(nil)
         bubble = nil
@@ -157,10 +177,12 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
             hosts.append((name, host, window))
         }
         for page in OnboardingModel.Page.allCases {
-            let model = OnboardingModel(shortcuts: shortcuts)
+            let model = OnboardingModel(shortcuts: shortcuts, clips: clips)
             model.page = page
             add("page-\(page.rawValue + 1)", OnboardingView(model: model), size: OnboardingView.size)
         }
+        let updated = OnboardingModel(shortcuts: shortcuts, clips: clips, clipsOnly: true)
+        add("clips-after-update", OnboardingView(model: updated), size: OnboardingView.size)
         add("bubble", OnboardingBubble(text: OnboardingOptions.copy.bubble), size: OnboardingBubble.size)
 
         try? await Task.sleep(for: .seconds(0.6))

@@ -30,7 +30,9 @@ struct OnboardingCopy {
     var tilingTitle, tilingBody: String
     var transitTitle, transitBody: String
     var focusTitle, focusBody: String
-    var clipsTitle, clipsBody: String
+    var clipsTitle, clipsBody, clipsOffBody: String
+    /// The Clips page's title when it's shown by itself, to someone who updated.
+    var clipsNewTitle: String
     var readyTitle, readyBody, bubble: String
     var cards: [Demo: (title: String, body: String)]
 
@@ -52,6 +54,8 @@ struct OnboardingCopy {
         focusBody: "Keep the windows you're working in sharp, and blur everything else.",
         clipsTitle: "Clips",
         clipsBody: "Find and paste what you copied. Orbit keeps your last 50 copies for 7 days, on your Mac. To turn it off, open Settings from Orbit's menu.",
+        clipsOffBody: "Clips is off. When it's on, Orbit keeps your last 50 copies for 7 days, on your Mac. To turn it on, open Settings from Orbit's menu.",
+        clipsNewTitle: "New in Orbit: Clips",
         readyTitle: "You're ready",
         readyBody: "Orbit runs quietly in your menu bar. Open the ring whenever you need it.",
         bubble: "Orbit lives here",
@@ -96,6 +100,8 @@ struct OnboardingCopy {
         focusBody: "Focus blurs everything except the windows you pick and the one you're in.",
         clipsTitle: "Copy now, paste later",
         clipsBody: "Clips keeps your last 50 copies for 7 days, on your Mac. Turn it off any time: Orbit's menu, then Settings.",
+        clipsOffBody: "Clips is off. Turn it on to keep your last 50 copies for 7 days, on your Mac: Orbit's menu, then Settings.",
+        clipsNewTitle: "New: copy now, paste later",
         readyTitle: "That's it",
         readyBody: "Orbit waits in the menu bar until you call it.",
         bubble: "Find Orbit here",
@@ -134,16 +140,32 @@ final class OnboardingModel: ObservableObject {
     @Published var playing: Demo?
     @Published var accessibility = AXIsProcessTrusted()
     @Published var shortcutTried = false
-    @Published var opensAtLogin = OnboardingOptions.loginItem == "on"
+    /// Starts as the Mac has it, so going through the welcome again doesn't turn it off.
+    @Published var opensAtLogin = OnboardingOptions.loginItem == "on" || SMAppService.mainApp.status == .enabled
+    @Published var clipsOn: Bool
     /// False when the menu bar icon is hidden (crowded bar, notch): the last page says so in words.
     @Published var menuBarIconFound = true
 
     let shortcuts: ShortcutManager
+    let clips: ClipStore
+    /// Only the Clips page, for people who had Orbit before Clips.
+    let clipsOnly: Bool
     let copy = OnboardingOptions.copy
     var onFinish: () -> Void = {}
 
-    init(shortcuts: ShortcutManager) {
+    init(shortcuts: ShortcutManager, clips: ClipStore, clipsOnly: Bool = false) {
         self.shortcuts = shortcuts
+        self.clips = clips
+        self.clipsOnly = clipsOnly
+        clipsOn = clips.isOn
+        if clipsOnly { page = .clips }
+    }
+
+    /// The permission and the Clips switch can change while the window is open.
+    func refresh() {
+        let trusted = AXIsProcessTrusted()
+        if accessibility != trusted { accessibility = trusted }
+        if clipsOn != clips.isOn { clipsOn = clips.isOn }
     }
 
     var canContinue: Bool {
@@ -152,6 +174,7 @@ final class OnboardingModel: ObservableObject {
 
     func next() {
         guard canContinue else { return }
+        if clipsOnly { return onFinish() }
         if page == .permissions { applyLoginItem() }
         if let next = Page(rawValue: page.rawValue + 1) { page = next } else { onFinish() }
     }
@@ -183,6 +206,7 @@ struct OnboardingView: View {
 
     static let size = CGSize(width: 920, height: 640)
     private var copy: OnboardingCopy { model.copy }
+    private let everySecond = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     var body: some View {
         let content = VStack(spacing: 0) {
@@ -194,6 +218,7 @@ struct OnboardingView: View {
         }
         .frame(width: Self.size.width, height: Self.size.height)
         .animation(.easeInOut(duration: 0.2), value: model.page)
+        .onReceive(everySecond) { _ in model.refresh() }
 
         if OnboardingOptions.followsSystemLook {
             content.background(Color(nsColor: .windowBackgroundColor))
@@ -210,7 +235,8 @@ struct OnboardingView: View {
         case .tiling: cardPage(copy.tilingTitle, copy.tilingBody, demos: Demo.tiling, columns: 2)
         case .transit: cardPage(copy.transitTitle, copy.transitBody, demos: Demo.transit, columns: 3)
         case .focus: cardPage(copy.focusTitle, copy.focusBody, demos: Demo.focus, columns: 3)
-        case .clips: cardPage(copy.clipsTitle, copy.clipsBody, demos: Demo.clips, columns: 3)
+        case .clips: cardPage(model.clipsOnly ? copy.clipsNewTitle : copy.clipsTitle, model.clipsOn ? copy.clipsBody : copy.clipsOffBody,
+                              demos: Demo.clips, columns: 3)
         case .ready: ready
         }
     }
@@ -246,9 +272,9 @@ struct OnboardingView: View {
         .padding(.top, 40)
     }
 
-    /// The keys that open Clips, or nil when they can't (the ring or another app has them).
+    /// The keys that open Clips, or nil when they can't (Clips is off, or the ring or another app has them).
     private var clipsShortcut: KeyCombo? {
-        model.shortcuts.clipsError == nil ? model.shortcuts.clipsCombo : nil
+        model.clipsOn && model.shortcuts.clipsError == nil ? model.shortcuts.clipsCombo : nil
     }
 
     /// A card's wording, true to how Orbit is set up on this Mac.
@@ -299,8 +325,8 @@ struct OnboardingView: View {
             }
             .buttonStyle(.plain)
             .background(Circle().fill(.primary.opacity(0.08)))
-            .opacity(model.page == .hello ? 0 : 1)
-            .disabled(model.page == .hello)
+            .opacity(model.page == .hello || model.clipsOnly ? 0 : 1)
+            .disabled(model.page == .hello || model.clipsOnly)
 
             HStack(spacing: 6) {
                 ForEach(OnboardingModel.Page.allCases, id: \.self) { page in
@@ -309,6 +335,7 @@ struct OnboardingView: View {
                         .frame(width: page == model.page ? 22 : 12, height: 4)
                 }
             }
+            .opacity(model.clipsOnly ? 0 : 1)
             Spacer()
             Button(action: model.next) {
                 HStack(spacing: 8) {
@@ -332,6 +359,7 @@ struct OnboardingView: View {
 
     private var continueTitle: String {
         switch model.page {
+        case _ where model.clipsOnly: "Got it"
         case .hello: copy.helloButton
         case .ready: "Press \(model.shortcuts.combo.displayString)"
         default: "Continue"
@@ -400,8 +428,6 @@ private struct DemoCard: View {
 private struct PermissionsPage: View {
     @ObservedObject var model: OnboardingModel
 
-    private let permissionCheck = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
-
     var body: some View {
         VStack(spacing: 26) {
             VStack(spacing: 10) {
@@ -433,9 +459,6 @@ private struct PermissionsPage: View {
             .frame(width: 560)
         }
         .tint(OnboardingOptions.accent)
-        .onReceive(permissionCheck) { _ in
-            model.accessibility = AXIsProcessTrusted()
-        }
     }
 
     private var granted: some View {
