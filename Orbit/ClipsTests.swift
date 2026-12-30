@@ -41,7 +41,7 @@ extension ClipStore {
         }
 
         board.setString("before Orbit", forType: .string)
-        var store = ClipStore(pasteboard: board, folder: kept)
+        var store = ClipStore(pasteboard: board, folder: kept, settling: 2)
         var copies = 0
         var byHand: [Bool] = []
         store.onCopy = { copies += 1; byHand.append($1) }
@@ -76,7 +76,17 @@ extension ClipStore {
         CGImageDestinationFinalize(writer)
         await copy { $0.setData(shot as Data, forType: .png) }
         check("a screenshot is called one", store.clips.first?.label == "Screenshot" && store.clips.first?.origin.hasPrefix("in ") == true)
-        if let clip = store.clips.first { store.remove(clip.id) }
+        if let clip = store.clips.first, let picture = clip.imageFile.map(kept.appendingPathComponent) {
+            // Deleted straight after copying: too new to clean up at once, so it has to go a little later.
+            store.remove(clip.id)
+            store.forgetRemoved()
+            store.finish()
+            let there = fm.fileExists(atPath: picture.path)
+            try? await Task.sleep(for: .seconds(3.2))
+            store.finish()
+            check("a picture deleted right after copying goes from the disk too", there && !fm.fileExists(atPath: picture.path))
+            check("other pictures stay", image?.imageFile.map { fm.fileExists(atPath: kept.appendingPathComponent($0).path) } == true)
+        }
         copies -= 1
         byHand.removeLast()
 
@@ -127,6 +137,8 @@ extension ClipStore {
         check("clips survive a restart, with pins", store.clips.count == 4 && store.clips.first { $0.id == last }?.pinned == true)
         let mode = (try? fm.attributesOfItem(atPath: kept.appendingPathComponent("clips.json").path))?[.posixPermissions] as? Int
         check("only you can read the file", mode == 0o600)
+        func leftOut(_ url: URL) -> Bool { (try? URL(fileURLWithPath: url.path).resourceValues(forKeys: [.isExcludedFromBackupKey]))?.isExcludedFromBackup == true }
+        check("Time Machine leaves the clips out", leftOut(kept))
 
         // A saved file with a kind of clip this version doesn't know, as a newer Orbit might leave.
         let mixed = folder.appendingPathComponent("mixed"), index = mixed.appendingPathComponent("clips.json")
@@ -145,7 +157,9 @@ extension ClipStore {
             store.start()
             return store
         }
+        let before = leftOut(mixed)
         var damaged = reopen()
+        check("a folder from before is left out of Time Machine too", !before && leftOut(mixed))
         check("a clip it can't read doesn't cost the others", original.contains("hologram") && damaged.clips.map(\.text) == ["pinned address"])
         await copy { $0.setString("copied after", forType: .string) }
         damaged.finish()
@@ -180,11 +194,25 @@ extension ClipStore {
         check("keeps 50 for 7 days, and pins", store.clips.count <= 51 && store.clips.contains { $0.text == "59" }
               && !store.clips.contains { $0.text == "5" })
 
+        // Deleting everything deletes the folder, and its mark with it.
+        store.clear()
+        store.finish()
+        let emptied = !fm.fileExists(atPath: kept.path)
+        await copy { $0.setString("after deleting all", forType: .string) }
+        store.finish()
+        check("Time Machine still leaves them out after deleting all", emptied && fm.fileExists(atPath: kept.path) && leftOut(kept))
+
         store.setOn(false)
         store.finish()
         check("turning off deletes everything", store.clips.isEmpty && !fm.fileExists(atPath: kept.path))
         await copy { $0.setString("while off", forType: .string) }
         check("nothing is kept while off", store.clips.isEmpty)
+
+        typealias Welcome = OnboardingWindowController
+        check("a new Mac gets the whole welcome", Welcome.atLaunch(finished: false, clipsSeen: false, clipsOn: true) == .all)
+        check("someone who updated gets the Clips page", Welcome.atLaunch(finished: true, clipsSeen: false, clipsOn: true) == .clipsOnly)
+        check("only once", Welcome.atLaunch(finished: true, clipsSeen: true, clipsOn: true) == nil)
+        check("and not with Clips off", Welcome.atLaunch(finished: true, clipsSeen: false, clipsOn: false) == nil)
         return passed
     }
 }

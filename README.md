@@ -6,11 +6,11 @@ A floating radial command menu for macOS. Press **⌥ Space**, point at a segmen
 
 *Click the preview to watch the full video.*
 
-**Version 0.3.** Needs macOS 14 or later, on Apple silicon or Intel. Updates itself with Sparkle.
+**Version 0.4.** Needs macOS 14 or later, on Apple silicon or Intel. Updates itself with Sparkle.
 
 ## Install
 
-Open `Orbit-v0.3.dmg` and drag Orbit onto Applications. The download is signed and notarized
+Open `Orbit-v0.4.dmg` and drag Orbit onto Applications. The download is signed and notarized
 by Apple, so it opens without a warning. Orbit lives in the menu bar, not the Dock. A welcome
 window walks you through the shortcut and permissions on first launch.
 
@@ -61,7 +61,8 @@ it (⌘⌫). Pasting needs Accessibility permission; without it, a click copies 
 
 Orbit keeps the last 50 copies for 7 days, and pinned ones until you unpin them. They stay in
 `~/Library/Application Support/Orbit/Clips` on your Mac, readable only by your account, and are
-not encrypted. Copies that a password manager marks as passwords are skipped. **Settings…** turns
+not encrypted. Time Machine leaves them out, so clips can't be restored from a backup. Copies that a
+password manager marks as passwords are skipped. **Settings…** turns
 Clips off, which deletes what it kept.
 
 ## Segments
