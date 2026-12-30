@@ -233,7 +233,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 4;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/Orbit-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Orbit;
@@ -245,7 +245,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.3;
+				MARKETING_VERSION = 0.4;
 				ORBIT_FEED_URL = "https://buildmacapps.com/orbit/appcast.xml";
 				PRODUCT_BUNDLE_IDENTIFIER = com.easycontrol.orbit;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -260,7 +260,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 4;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/Orbit-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Orbit;
@@ -272,7 +272,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.3;
+				MARKETING_VERSION = 0.4;
 				ORBIT_FEED_URL = "https://buildmacapps.com/orbit/appcast.xml";
 				PRODUCT_BUNDLE_IDENTIFIER = com.easycontrol.orbit;
 				PRODUCT_NAME = "$(TARGET_NAME)";

@@ -29,6 +29,8 @@ struct OnboardingCopy {
     var everydayTitle, everydayBody: String
     var tilingTitle, tilingBody: String
     var transitTitle, transitBody: String
+    var focusTitle, focusBody: String
+    var clipsTitle, clipsBody: String
     var readyTitle, readyBody, bubble: String
     var cards: [Demo: (title: String, body: String)]
 
@@ -46,6 +48,10 @@ struct OnboardingCopy {
         tilingBody: "Arrange what's on screen without dragging anything.",
         transitTitle: "Transit",
         transitBody: "Every window full screen, side by side in one line. Turn it on from the ring or Orbit's menu.",
+        focusTitle: "Focus",
+        focusBody: "Keep the windows you're working in sharp, and blur everything else.",
+        clipsTitle: "Clips",
+        clipsBody: "Find and paste what you copied. Orbit keeps your last 50 copies for 7 days, on your Mac. To turn it off, open Settings from Orbit's menu.",
         readyTitle: "You're ready",
         readyBody: "Orbit runs quietly in your menu bar. Open the ring whenever you need it.",
         bubble: "Orbit lives here",
@@ -63,6 +69,12 @@ struct OnboardingCopy {
             .transitSwipe: ("Swipe", "Two fingers sideways slide to the next app."),
             .transitKey: ("⌥S", "Next app. ⌥⇧S goes back."),
             .transitMenu: ("Orbit's menu", "Jump to an app or drag to reorder."),
+            .focusOn: ("1. Turn it on", "From the ring or Orbit's menu."),
+            .focusPick: ("2. Pick your windows", "Click them in Orbit's menu. The rest blurs."),
+            .focusOff: ("3. Turn it off", "Your windows go back where they were."),
+            .clipsCopy: ("1. Copy as usual", "Text, links, pictures and files."),
+            .clipsOpen: ("2. Press ⌥V", "Your copies slide in, newest first."),
+            .clipsPaste: ("3. Click one to paste", "It goes into the app you're in."),
         ]
     )
 
@@ -80,6 +92,10 @@ struct OnboardingCopy {
         tilingBody: "Four ways to arrange the screen in a second.",
         transitTitle: "Move through your apps",
         transitBody: "Transit lines up every window, full screen. Turn it on from the ring.",
+        focusTitle: "Quiet the rest",
+        focusBody: "Focus blurs everything except the windows you pick and the one you're in.",
+        clipsTitle: "Copy now, paste later",
+        clipsBody: "Clips keeps your last 50 copies for 7 days, on your Mac. Turn it off any time: Orbit's menu, then Settings.",
         readyTitle: "That's it",
         readyBody: "Orbit waits in the menu bar until you call it.",
         bubble: "Find Orbit here",
@@ -97,13 +113,19 @@ struct OnboardingCopy {
             .transitSwipe: ("Swipe", "Two fingers, sideways."),
             .transitKey: ("⌥S", "Next. Add ⇧ to go back."),
             .transitMenu: ("Orbit's menu", "Lines, apps and their order."),
+            .focusOn: ("1. Switch it on", "From the ring or Orbit's menu."),
+            .focusPick: ("2. Pick windows", "In Orbit's menu. They stay sharp."),
+            .focusOff: ("3. Switch it off", "Everything returns to its place."),
+            .clipsCopy: ("1. Copy", "The way you always do."),
+            .clipsOpen: ("2. ⌥V", "See what you copied."),
+            .clipsPaste: ("3. Click", "Pasted into the app you're in."),
         ]
     )
 }
 
 @MainActor
 final class OnboardingModel: ObservableObject {
-    enum Page: Int, CaseIterable { case hello, permissions, everyday, tiling, transit, ready }
+    enum Page: Int, CaseIterable { case hello, permissions, everyday, tiling, transit, focus, clips, ready }
 
     @Published var page: Page = .hello {
         didSet { playing = nil }
@@ -187,6 +209,8 @@ struct OnboardingView: View {
         case .everyday: cardPage(copy.everydayTitle, copy.everydayBody, demos: Demo.everyday, columns: 3)
         case .tiling: cardPage(copy.tilingTitle, copy.tilingBody, demos: Demo.tiling, columns: 2)
         case .transit: cardPage(copy.transitTitle, copy.transitBody, demos: Demo.transit, columns: 3)
+        case .focus: cardPage(copy.focusTitle, copy.focusBody, demos: Demo.focus, columns: 3)
+        case .clips: cardPage(copy.clipsTitle, copy.clipsBody, demos: Demo.clips, columns: 3)
         case .ready: ready
         }
     }
@@ -213,13 +237,32 @@ struct OnboardingView: View {
             heading(title, body)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16), count: columns), spacing: 16) {
                 ForEach(demos) { demo in
-                    DemoCard(demo: demo, text: copy.cards[demo] ?? ("", ""), isPlaying: model.playing == demo,
+                    DemoCard(demo: demo, text: text(for: demo), clipsShortcut: clipsShortcut, isPlaying: model.playing == demo,
                              height: columns == 3 ? 140 : 150) { model.toggle(demo) }
                 }
             }
             .padding(.horizontal, columns == 3 ? 44 : 130)
         }
         .padding(.top, 40)
+    }
+
+    /// The keys that open Clips, or nil when they can't (the ring or another app has them).
+    private var clipsShortcut: KeyCombo? {
+        model.shortcuts.clipsError == nil ? model.shortcuts.clipsCombo : nil
+    }
+
+    /// A card's wording, true to how Orbit is set up on this Mac.
+    private func text(for demo: Demo) -> (title: String, body: String) {
+        guard let text = copy.cards[demo] else { return ("", "") }
+        switch demo {
+        case .clipsOpen:
+            guard let clipsShortcut else { return ("2. Open Clips", "From the ring or Orbit's menu.") }
+            return (text.title.replacingOccurrences(of: "⌥V", with: clipsShortcut.displayString), text.body)
+        case .clipsPaste where !model.accessibility:
+            return ("3. Click one, then press ⌘V", "Allow Accessibility to paste in one click.")
+        default:
+            return text
+        }
     }
 
     private var ready: some View {
@@ -301,6 +344,7 @@ struct OnboardingView: View {
 private struct DemoCard: View {
     let demo: Demo
     let text: (title: String, body: String)
+    let clipsShortcut: KeyCombo?
     let isPlaying: Bool
     let height: CGFloat
     let toggle: () -> Void
@@ -313,6 +357,10 @@ private struct DemoCard: View {
                         RingDemo(demo: demo, isPlaying: isPlaying, scale: 0.42)
                     } else if Demo.transit.contains(demo) {
                         TransitDemo(demo: demo, isPlaying: isPlaying)
+                    } else if Demo.focus.contains(demo) {
+                        FocusDemo(demo: demo, isPlaying: isPlaying)
+                    } else if Demo.clips.contains(demo) {
+                        ClipsDemo(demo: demo, isPlaying: isPlaying, shortcut: clipsShortcut)
                     } else {
                         DesktopDemo(demo: demo, isPlaying: isPlaying)
                     }

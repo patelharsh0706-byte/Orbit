@@ -48,7 +48,7 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
             self.window = window
             self.model = model
             #if DEBUG
-            // `-onboardingPage <1-5>`: open straight on that page.
+            // `-onboardingPage <1-8>`: open straight on that page.
             if let page = OnboardingModel.Page(rawValue: UserDefaults.standard.integer(forKey: "onboardingPage") - 1) {
                 model.page = page
             }
