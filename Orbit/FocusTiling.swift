@@ -6,7 +6,7 @@ import ApplicationServices
 /// animations never wait for another app. `saved` and `elements` are only touched on that queue.
 final class FocusTiler: @unchecked Sendable {
     private struct Saved { let element: AXUIElement; let pid: pid_t; let frame: CGRect }
-    private struct Move { let id: CGWindowID; let element: AXUIElement; let pid: pid_t; let from: CGRect; let to: CGRect }
+    private struct Move { let element: AXUIElement; let pid: pid_t; let from: CGRect; let to: CGRect }
 
     private let queue = DispatchQueue(label: "com.easycontrol.orbit.focus-tiler", qos: .userInteractive)
     private var saved: [CGWindowID: Saved] = [:]
@@ -78,13 +78,13 @@ final class FocusTiler: @unchecked Sendable {
         for w in picked {
             guard let to = targets[w.id], let element = element(for: w), let from = Self.frame(of: element) else { continue }
             if saved[w.id] == nil { saved[w.id] = Saved(element: element, pid: w.pid, frame: from) }
-            moves.append(Move(id: w.id, element: element, pid: w.pid, from: from, to: to))
+            moves.append(Move(element: element, pid: w.pid, from: from, to: to))
         }
         let returning = Set(saved.keys).subtracting(targets.keys)
         for id in returning {
             guard let s = saved[id] else { continue }
             guard let from = Self.frame(of: s.element) else { saved[id] = nil; continue } // closed
-            moves.append(Move(id: id, element: s.element, pid: s.pid, from: from, to: s.frame))
+            moves.append(Move(element: s.element, pid: s.pid, from: from, to: s.frame))
         }
         // Forget a window's old place only once it's really back there.
         if glide(moves, turn: turn) { for id in returning { saved[id] = nil } }
