@@ -120,8 +120,6 @@ final class ShortcutManager: ObservableObject {
         registerClips() // the two may have become the same, or stopped being
     }
 
-    func resetToDefault() { update(.default) }
-
     func updateClips(_ newCombo: KeyCombo) {
         clipsCombo = newCombo
         if let data = try? JSONEncoder().encode(newCombo) {
